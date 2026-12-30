@@ -58,6 +58,8 @@ Stored in `privacy_personal_data_maps`. Populated by `privacy:scan` — one row 
 
 Stored in `privacy_policies`. Versioned policy content; the latest published row is what `PolicyReconsentBanner` compares against.
 
+A row counts as published when `published_at` is set and is not in the future (`PrivacyPolicy::published()`). Only published versions are served at `/privacy/policy/{version}`; drafts return a 404.
+
 ## BreachNotification
 
 Stored in `privacy_breach_notifications`. One row per reported breach with severity, scope, affected user list, and authority/user notification timestamps.

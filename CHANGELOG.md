@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.1.1] - Unreleased
+
+### Security
+
+- Privacy policy version pages (`/privacy/policy/{version}`) now serve published versions only. Drafts and versions dated in the future return the same 404 as a version that does not exist. The version history and the locale list follow the same rule. Older published versions stay readable. A policy that is active but has no publication date is still shown at `/privacy/policy`, but it has no version page until `published_at` is set.
+
 ## [1.1.0] - 2026-07-21
 
 ### Changed
