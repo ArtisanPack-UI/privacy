@@ -83,7 +83,7 @@ class ReconsentService
 			// and general (NULL) policies — callers that don't know the visitor's
 			// applicable regulation should still find the active GDPR/CCPA/LGPD/
 			// PIPEDA row instead of only matching `regulation IS NULL`.
-			$base = PrivacyPolicy::query()->active()->latestFirst();
+			$base = PrivacyPolicy::query()->active()->futureLast()->latestFirst();
 
 			if ( is_string( $regulation ) && '' !== $regulation ) {
 				$specific = $this->firstForLocale(

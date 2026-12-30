@@ -7,6 +7,7 @@ namespace Tests\Support;
 use Illuminate\Auth\Authenticatable as AuthenticatableTrait;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Notifications\Notifiable;
 
 /**
  * Minimal Eloquent model used as a consent/data-request subject in tests.
@@ -20,6 +21,7 @@ use Illuminate\Database\Eloquent\Model;
 class TestSubject extends Model implements Authenticatable
 {
 	use AuthenticatableTrait;
+	use Notifiable;
 
 	public $timestamps = false;
 

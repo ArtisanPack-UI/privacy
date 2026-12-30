@@ -2,6 +2,41 @@
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-30
+
+### Upgrading
+
+- The package now sends the verification, received, processing and rejected notifications to the data subject. If your application sends its own to work around the missing emails, remove that code, or switch the package's version off with `'enabled' => false` under `notifications.verification`, `notifications.received`, `notifications.processing` or `notifications.rejected`.
+- Requests that were verified before the upgrade and never fulfilled are not processed automatically. `privacy:process-requests` reports how many there are; run it with `--include-stuck` to process them.
+- **Scheduled deletions still do not run by themselves.** Nothing ever carried out the deletions planned with `DataDeletionService::scheduleForDeletion()`, so your `privacy_scheduled_deletions` table may hold overdue rows. Run `php artisan privacy:process-deletions --dry-run` to see them, and cancel any that should not happen before you run the command or switch its schedule on.
+
+### Added
+
+- `privacy:process-deletions` carries out scheduled deletions that are due. It asks for confirmation, or needs `--force` when nobody can answer. Options: `--dry-run`, `--force`, `--limit=N`. A planned deletion is skipped and reported when a deletion of the same record was cancelled later, and a record that uses soft deletes is not deleted, because its data would stay.
+- `scheduling.process_deletions.enabled` (default `false`) runs that command daily.
+- `privacy:process-requests --include-stuck` processes requests that earlier versions left waiting.
+- `notifications.<key>.enabled` (default `true`) switches off a single notification.
+
+### Security
+
+- A signed-in person could get the download link of someone else's finished export, by calling `downloadUrlFor` on the Livewire privacy dashboard with another request's id. The dashboard now only gives links for the person's own requests.
+- Privacy policy version pages (`/privacy/policy/{version}`) now serve published versions only. Drafts and versions dated in the future return the same 404 as a version that does not exist. The version history and the locale list follow the same rule. Older published versions stay readable. A policy that is active but has no publication date is still shown at `/privacy/policy`, but it has no version page until `published_at` is set.
+- The verification link is no longer part of the array form of `DataRequestVerificationRequired`, so it can't end up in the `notifications` table when the `database` channel is used for it.
+- The admin data-request endpoint no longer includes a stored export download link in `data`. The link is meant for the data subject only.
+
+### Fixed
+
+- `privacy:process-requests` now processes access and export requests that were verified through the email link or by an admin, and requests that were filed while verification is switched off. They were moved to `processing`, which the command did not look at, so they were never fulfilled. Requests that an admin approved, completed or rejected are left alone, and one request is never completed twice. Deletion and rectification requests are never processed automatically.
+- Finished exports are now offered on the privacy dashboard (Livewire, React and Vue) and in `GET /api/privacy/data-requests`. The link is signed again on each visit for as long as the file is kept, and disappears once the file has expired.
+- The verification email is now sent when a request is filed and `data_requests.require_verification` is on. Nothing sent it before, so requests could only be verified by an admin. It is not sent when `data_requests.verification_method` is `manual`. Requests filed before the upgrade get no email.
+- The `received`, `processing` and `rejected` notifications, which nothing sent before either, now go out on the channels set in `notifications.*`. The note of an admin who rejects a request is not sent to the user.
+- `verification_sent` in `POST /api/privacy/data-requests` is false when no verification link is sent.
+- The "received" email no longer states a negative, fractional number of days.
+- A breach is no longer marked as notified when nothing was sent. `authority_notified_at` and `users_notified_at` are only set when at least one email went out; the attempt is still recorded in `notifications_sent`. The breach screens (Livewire, React and Vue) say why nothing was sent, and the API action answers 422 with a `message` and the breach. Dates set by earlier versions are not changed: check breaches whose history has an entry with `"dispatched": false` or `"recipient_count": 0`.
+- `privacy:purge-expired`, which is scheduled daily by default, now deletes expired data export files. They stayed on the disk forever, although they could no longer be downloaded. The first run after the upgrade clears the backlog. Only files in `export.directory` that have an `.expires` marker with a past date are deleted. Use `--dry-run` to see the number first. If you switched `scheduling.purge_expired` off, schedule the command yourself.
+- A failing completion email no longer fails the export job.
+- An export that could not be written to the disk is no longer marked as completed. It fails and is tried again.
+
 ## [1.1.0] - 2026-07-21
 
 ### Changed

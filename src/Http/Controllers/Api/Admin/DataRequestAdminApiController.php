@@ -20,11 +20,14 @@ namespace ArtisanPackUI\Privacy\Http\Controllers\Api\Admin;
 
 use ArtisanPackUI\Privacy\Models\DataRequest;
 use ArtisanPackUI\Privacy\Models\DataRequestLog;
+use ArtisanPackUI\Privacy\Notifications\DataRequestRejected;
 use ArtisanPackUI\Privacy\Services\VerificationService;
+use ArtisanPackUI\Privacy\Support\SubjectNotifier;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -109,7 +112,8 @@ class DataRequestAdminApiController extends Controller
 			'data' => self::serialize( $row, now() ) + [
 				'reason'      => $row->reason,
 				'admin_notes' => $row->admin_notes,
-				'data'        => $row->data,
+				// The download link is meant for the data subject only.
+				'data'        => is_array( $row->data ) ? Arr::except( $row->data, [ 'download_url' ] ) : $row->data,
 				'logs'        => $row->logs->map( static fn ( DataRequestLog $log ): array => [
 					'id'           => $log->id,
 					'action'       => $log->action,
@@ -203,6 +207,9 @@ class DataRequestAdminApiController extends Controller
 						'admin_notes'  => $this->mergeNote( $row, $note ),
 					] )->save();
 					$this->logAction( $row, 'rejected', $note );
+
+					// The note is left out: it is stored with the internal admin notes.
+					app( SubjectNotifier::class )->send( $row, new DataRequestRejected( $row ) );
 					break;
 
 				case self::ACTION_COMPLETE:

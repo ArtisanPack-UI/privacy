@@ -73,3 +73,22 @@ it( 'renders the policy link when a URL is supplied', function (): void {
 	Livewire::test( PrivacyDashboard::class, [ 'policyUrl' => 'https://example.test/policy' ] )
 		->assertSee( 'https://example.test/policy' );
 } );
+
+it( 'never gives out the export link of someone else', function (): void {
+	$own   = TestSubject::create();
+	$other = TestSubject::create();
+
+	$request = fn ( TestSubject $subject ): DataRequest => DataRequest::query()->create( [
+		'requestable_type' => $subject->getMorphClass(),
+		'requestable_id'   => $subject->getKey(),
+		'type'             => DataRequest::TYPE_EXPORT,
+		'status'           => DataRequest::STATUS_COMPLETED,
+		'data'             => [ 'download_url' => 'https://example.test/export.json' ],
+	] );
+
+	$this->actingAs( $own );
+
+	Livewire::test( PrivacyDashboard::class )
+		->call( 'downloadUrlFor', $request( $other )->id )->assertReturned( null )
+		->call( 'downloadUrlFor', $request( $own )->id )->assertReturned( 'https://example.test/export.json' );
+} );

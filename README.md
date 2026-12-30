@@ -13,7 +13,7 @@ A comprehensive privacy and data-protection package for Laravel applications. Co
 - 🌍 **Multi-regulation engine** — GDPR, CCPA out of the box; LGPD and PIPEDA toggles
 - 📊 **Admin dashboard** — consent manager, request manager, compliance reports, breach manager
 - 🛡 **Breach notification** — GDPR Article 33/34 authority + user templates
-- 🧰 **Artisan tooling** — `privacy:install`, `privacy:scan`, `privacy:purge-expired`, `privacy:process-requests`, `privacy:report`
+- 🧰 **Artisan tooling** — `privacy:install`, `privacy:scan`, `privacy:purge-expired`, `privacy:process-requests`, `privacy:process-deletions`, `privacy:report`
 - ♻️ **Policy management + re-consent** flow when terms change
 - 🔌 **Event-driven** — every consent change, request, and breach emits an event you can listen for
 
@@ -110,8 +110,9 @@ Privacy::dataRequests()->createExportRequest($user);
 |---|---|
 | `privacy:install` | Publish assets, migrate, seed default categories, print gate stub |
 | `privacy:scan` | Discover personal-data columns in your models |
-| `privacy:purge-expired` | Withdraw or prune expired consents |
+| `privacy:purge-expired` | Withdraw or prune expired consents, and delete expired export files |
 | `privacy:process-requests` | Auto-process pending access + export requests |
+| `privacy:process-deletions` | Carry out scheduled deletions that are due. Never runs by itself unless you opt in |
 | `privacy:report` | Generate consent / request / breach compliance reports |
 
 Schedule the recurring commands in `bootstrap/app.php` (Laravel 11+):

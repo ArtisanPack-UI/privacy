@@ -13,10 +13,10 @@ Listen for these in `EventServiceProvider` (or attach a closure in a service pro
 
 | Event | Payload | When fired |
 |---|---|---|
-| `DataAccessRequested` | `DataRequest $request` | Verified access request |
-| `DataExportRequested` | `DataRequest $request` | Verified export request |
-| `DataDeletionRequested` | `DataRequest $request` | Verified deletion request |
-| `DataRectificationRequested` | `DataRequest $request` | Verified rectification request |
+| `DataAccessRequested` | `DataRequest $request` | Access request filed (before verification) |
+| `DataExportRequested` | `DataRequest $request` | Export request filed (before verification) |
+| `DataDeletionRequested` | `DataRequest $request` | Deletion request filed (before verification) |
+| `DataRectificationRequested` | `DataRequest $request` | Rectification request filed (before verification) |
 
 ## Breach
 
@@ -38,8 +38,8 @@ Wired by default in `PrivacyServiceProvider::$listen`:
 | Listener | Effect |
 |---|---|
 | `LogConsentActivity` | Writes audit-log row on grant + withdrawal |
-| `ProcessDataAccessRequest` | Auto-marks access requests as processing |
-| `ProcessDataExportRequest` | Auto-generates the export file |
+| `ProcessDataAccessRequest` | Queues access requests for `privacy:process-requests` when verification is off |
+| `ProcessDataExportRequest` | Queues export requests for `privacy:process-requests` when verification is off |
 | `NotifyAdminOfRequest` | Sends `AdminDataRequestNotification` |
 | `NotifyDataBreach` | Sends authority + user breach notifications |
 | `LogPolicyReconsent` | Audit trail for policy re-consent |

@@ -38,7 +38,8 @@ All services are singletons resolved from the container and exposed via the `Pri
 |---|---|
 | `delete(Model $subject): bool` | Hard-delete + anonymize related rows |
 | `anonymize(Model $subject): bool` | Run through `AnonymizationService` only |
-| `schedule(Model $subject, Carbon $when): ScheduledDeletion` | Schedule future deletion |
+| `scheduleForDeletion(Model $subject, ?int $gracePeriodDays = null): ScheduledDeletion` | Plan a deletion, carried out by `privacy:process-deletions` |
+| `cancelScheduledDeletion(Model $subject, ?string $reason = null): bool` | Cancel the latest planned deletion |
 
 ## AnonymizationService — `Privacy::anonymization()`
 
@@ -62,8 +63,8 @@ All services are singletons resolved from the container and exposed via the `Pri
 | Method | Purpose |
 |---|---|
 | `report(array $data): BreachNotification` | Record a breach + start clock |
-| `notifyAuthority(BreachNotification $breach): bool` | Send Art. 33 notice |
-| `notifyAffectedUsers(BreachNotification $breach): int` | Send Art. 34 notices |
+| `notifyAuthority(BreachNotification $breach): bool` | Send Art. 33 notice. Returns false, and sets no date, when no address is configured |
+| `notifyAffectedUsers(BreachNotification $breach): int` | Send Art. 34 notices. Returns 0, and sets no date, when no user has an email address |
 | `deadlineFor(BreachNotification $breach): Carbon` | Resolve from regulation |
 
 ## ComplianceReportService — `Privacy::compliance()`

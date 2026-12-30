@@ -30,13 +30,16 @@ use ArtisanPackUI\Privacy\Events\DataExportCollecting;
 use ArtisanPackUI\Privacy\Models\Consent;
 use ArtisanPackUI\Privacy\Models\DataRequest;
 use ArtisanPackUI\Privacy\Models\DataRequestLog;
+use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use RuntimeException;
 use SimpleXMLElement;
 
 /**
@@ -74,7 +77,7 @@ class DataExportService
 	 * download URL valid for `artisanpack.privacy.export.url_ttl` minutes.
 	 *
 	 * The stored file expires automatically — its `expires_at` is recorded
-	 * in a sidecar `<file>.expires` marker so the cleanup command can prune
+	 * in a sidecar `<file>.expires` marker so `privacy:purge-expired` can prune
 	 * stale exports without depending on a queue job.
 	 *
 	 * @since 1.0.0
@@ -82,13 +85,14 @@ class DataExportService
 	 * @param  Model   $subject Data subject the export belongs to.
 	 * @param  string  $format  Export format.
 	 *
+	 * @throws RuntimeException When the file could not be stored.
+	 *
 	 * @return array{path: string, url: string, expires_at: string}
 	 */
 	public function exportToFile( Model $subject, string $format = self::FORMAT_JSON ): array
 	{
 		$payload   = $this->export( $subject, $format );
 		$disk      = $this->disk();
-		$ttl       = (int) config( 'artisanpack.privacy.export.url_ttl', 60 );
 		$retention = (int) config( 'artisanpack.privacy.export.file_retention_minutes', 1440 );
 
 		$filename = sprintf(
@@ -99,20 +103,131 @@ class DataExportService
 			$format,
 		);
 
-		Storage::disk( $disk )->put( $filename, $payload );
-
 		$expiresAt = Carbon::now()->addMinutes( $retention );
-		Storage::disk( $disk )->put( $filename . '.expires', $expiresAt->toIso8601String() );
+		$storage   = Storage::disk( $disk );
+
+		if ( ! $storage->put( $filename, $payload ) || ! $storage->put( $filename . '.expires', $expiresAt->toIso8601String() ) ) {
+			$this->deleteExport( $filename );
+
+			throw new RuntimeException( __( 'The export file could not be stored.' ) );
+		}
 
 		return [
 			'path'       => $filename,
-			'url'        => URL::temporarySignedRoute(
-				'privacy.exports.download',
-				Carbon::now()->addMinutes( $ttl ),
-				[ 'path' => $filename ],
-			),
+			'url'        => $this->signedUrl( $filename ),
 			'expires_at' => $expiresAt->toIso8601String(),
 		];
+	}
+
+	/**
+	 * Returns a working download link for a completed export request, or
+	 * null when there is nothing left to download.
+	 *
+	 * Signed links are short-lived (`export.url_ttl`) while the file is kept
+	 * for longer (`export.file_retention_minutes`), so the link is signed
+	 * again on each call for as long as the file is available. Only call this
+	 * for the subject the request belongs to.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @param  DataRequest  $request Request to build the link for.
+	 *
+	 * @return string|null
+	 */
+	public function downloadUrlFor( DataRequest $request ): ?string
+	{
+		if ( DataRequest::TYPE_EXPORT !== $request->type || DataRequest::STATUS_COMPLETED !== $request->status ) {
+			return null;
+		}
+
+		$data = is_array( $request->data ) ? $request->data : [];
+		$path = $data['export_path'] ?? null;
+
+		// Links stored by the application itself carry no path, so they are
+		// returned as they are.
+		if ( ! is_string( $path ) || '' === $path ) {
+			$url = $data['download_url'] ?? null;
+
+			return is_string( $url ) && '' !== $url ? $url : null;
+		}
+
+		$expiresAt = $data['export_expires_at'] ?? null;
+
+		if ( is_string( $expiresAt ) && '' !== $expiresAt && Carbon::parse( $expiresAt )->isPast() ) {
+			return null;
+		}
+
+		if ( ! Route::has( 'privacy.exports.download' ) || ! Storage::disk( $this->disk() )->exists( $path ) ) {
+			return null;
+		}
+
+		return $this->signedUrl( $path );
+	}
+
+	/**
+	 * Deletes an export file and its expiry marker.
+	 *
+	 * The marker goes last, so a file that could not be deleted keeps it and
+	 * is tried again on the next cleanup.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @param  string  $path Path returned by {@see exportToFile()}.
+	 *
+	 * @return bool True when both files are gone.
+	 */
+	public function deleteExport( string $path ): bool
+	{
+		$disk = Storage::disk( $this->disk() );
+
+		return $disk->delete( $path ) && $disk->delete( $path . '.expires' );
+	}
+
+	/**
+	 * Deletes export files whose retention period has passed.
+	 *
+	 * Only looks at files directly inside the configured export directory,
+	 * and only touches a file that has an `.expires` marker holding a date in
+	 * the past. Anything else in the directory is left alone.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @param  bool  $dryRun Count without deleting.
+	 *
+	 * @throws RuntimeException When a file could not be deleted. The others are.
+	 *
+	 * @return int Number of expired exports deleted (or found, on a dry run).
+	 */
+	public function purgeExpired( bool $dryRun = false ): int
+	{
+		$directory = $this->directory();
+
+		// Without a directory this would go through the root of the disk.
+		if ( '' === $directory ) {
+			return 0;
+		}
+
+		$disk   = Storage::disk( $this->disk() );
+		$count  = 0;
+		$failed = 0;
+
+		foreach ( $disk->files( $directory ) as $marker ) {
+			if ( ! str_ends_with( $marker, '.expires' ) || ! $this->isPastMarker( (string) $disk->get( $marker ) ) ) {
+				continue;
+			}
+
+			if ( $dryRun || $this->deleteExport( substr( $marker, 0, -strlen( '.expires' ) ) ) ) {
+				++$count;
+			} else {
+				++$failed;
+			}
+		}
+
+		if ( $failed > 0 ) {
+			throw new RuntimeException( trans_choice( ':count file could not be deleted.|:count files could not be deleted.', $failed, [ 'count' => $failed ] ) );
+		}
+
+		return $count;
 	}
 
 	/**
@@ -412,6 +527,41 @@ class DataExportService
 		}
 
 		return $rows;
+	}
+
+	/**
+	 * Signs a download link valid for `artisanpack.privacy.export.url_ttl` minutes.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @param  string  $path Stored export path.
+	 *
+	 * @return string
+	 */
+	protected function signedUrl( string $path ): string
+	{
+		return URL::temporarySignedRoute(
+			'privacy.exports.download',
+			Carbon::now()->addMinutes( (int) config( 'artisanpack.privacy.export.url_ttl', 60 ) ),
+			[ 'path' => $path ],
+		);
+	}
+
+	/**
+	 * Returns true when the content of an `.expires` marker is a timestamp as
+	 * written by {@see exportToFile()} and lies in the past.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @param  string  $content Marker content.
+	 *
+	 * @return bool
+	 */
+	protected function isPastMarker( string $content ): bool
+	{
+		$expiresAt = DateTimeImmutable::createFromFormat( DATE_ATOM, trim( $content ) );
+
+		return false !== $expiresAt && $expiresAt->getTimestamp() < Carbon::now()->getTimestamp();
 	}
 
 	/**

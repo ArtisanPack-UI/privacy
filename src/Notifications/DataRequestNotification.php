@@ -43,12 +43,19 @@ abstract class DataRequestNotification extends Notification implements ShouldQue
 	 * Returns the configured channels for this notification key (`received`,
 	 * `verification`, etc.), falling back to the package-wide default.
 	 *
+	 * Returns no channels when `notifications.<key>.enabled` is false, which
+	 * switches the notification off.
+	 *
 	 * @since 1.0.0
 	 *
 	 * @return array<int, string>
 	 */
 	public function via( object $notifiable ): array
 	{
+		if ( true !== (bool) config( 'artisanpack.privacy.notifications.' . $this->notificationKey() . '.enabled', true ) ) {
+			return [];
+		}
+
 		$default  = (array) config( 'artisanpack.privacy.notifications.channels', [ 'mail' ] );
 		$override = (array) config( 'artisanpack.privacy.notifications.' . $this->notificationKey() . '.channels', $default );
 

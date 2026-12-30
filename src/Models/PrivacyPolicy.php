@@ -86,6 +86,39 @@ class PrivacyPolicy extends Model
 	}
 
 	/**
+	 * Scope: only policies that have been published, meaning `published_at`
+	 * is set and is not in the future. Drafts are excluded. Versions that
+	 * were published and later replaced are included.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @param  Builder  $query  Query builder.
+	 *
+	 * @return Builder
+	 */
+	public function scopePublished( Builder $query ): Builder
+	{
+		return $query->whereNotNull( 'published_at' )
+			->where( 'published_at', '<=', Carbon::now() );
+	}
+
+	/**
+	 * Scope: sorts policies whose `published_at` is in the future after all
+	 * others. Call it before {@see scopeLatestFirst()} so a post-dated row
+	 * never wins over the policy that is already in force.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @param  Builder  $query  Query builder.
+	 *
+	 * @return Builder
+	 */
+	public function scopeFutureLast( Builder $query ): Builder
+	{
+		return $query->orderByRaw( 'CASE WHEN published_at > ? THEN 1 ELSE 0 END', [ Carbon::now() ] );
+	}
+
+	/**
 	 * Scope: limit to a regulation (nullable matches the "general" policy).
 	 *
 	 * @since 1.0.0

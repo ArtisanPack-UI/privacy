@@ -60,16 +60,39 @@ These power the consent banner UI **and** seed `privacy_consent_categories` rows
 |---|---|---|
 | `data_requests.enabled` | `true` | Master switch for the request workflow |
 | `data_requests.require_verification` | `true` | Force email-token verification before any processing |
-| `data_requests.verification_method` | `email` | `email` or `manual` |
+| `data_requests.verification_method` | `email` | `email` sends a verification link; `manual` leaves verification to an admin |
 | `data_requests.allowed_types` | `[access, export, deletion, rectification]` | Removing a type disables it in the API + UI |
-| `data_requests.auto_process.access` | `true` | Auto-mark verified access requests as processing |
-| `data_requests.auto_process.export` | `true` | Auto-generate the export file on verification |
+| `data_requests.auto_process.access` | `true` | Let `privacy:process-requests` fulfil verified access requests |
+| `data_requests.auto_process.export` | `true` | Let `privacy:process-requests` generate the export file for verified requests |
 | `data_requests.auto_process.deletion` | `false` | **Never** auto-process — requires manual review |
 | `data_requests.response_days` | `{gdpr: 30, ccpa: 45, default: 30}` | Sets `due_at` |
 | `data_requests.export_format` | `json` | `json`, `csv`, or `xml` |
 | `data_requests.notify_admin` | `true` | Email the configured admin on new requests |
 | `data_requests.admin_email` | `env('PRIVACY_ADMIN_EMAIL')` | Where admin notifications go |
 | `data_requests.api_rate_limit` | `60,1` | `hits,minutes` per user |
+
+## Notifications
+
+| Key | Default | Purpose |
+|---|---|---|
+| `notifications.queue` | `default` | Queue the notifications are sent on. A worker has to run it, or no email is sent |
+| `notifications.channels` | `[mail, database]` | Channels for notifications without their own list |
+| `notifications.{key}.channels` | see config | Channels per notification |
+| `notifications.{key}.enabled` | `true` | Set to `false` to switch one notification off |
+
+`{key}` is one of:
+
+| `{key}` | Sent to the subject when |
+|---|---|
+| `verification` | A request is filed and needs email verification |
+| `received` | A request is verified, or filed without a verification link |
+| `processing` | A request moves to `processing` |
+| `completed` | A request is fulfilled by `privacy:process-requests` |
+| `rejected` | An admin rejects a request. The admin's note is not included |
+
+`admin` goes to `data_requests.admin_email` for each new request.
+
+The subject model needs Laravel's `Notifiable` trait. The `database` channel needs the `notifications` table (`php artisan make:notifications-table`).
 
 ## Admin dashboard
 
@@ -105,17 +128,20 @@ These power the consent banner UI **and** seed `privacy_consent_categories` rows
 | `export.disk` | `local` | Filesystem disk for generated export files |
 | `export.directory` | `privacy-exports` | Subdirectory on the disk |
 | `export.url_ttl` | `60` | Minutes that signed download URLs stay valid |
-| `export.file_retention_minutes` | `1440` | How long the file lives on disk (24h default) |
+| `export.file_retention_minutes` | `1440` | How long the file can be downloaded (24h default). `privacy:purge-expired` deletes it from disk on its next run after that |
 | `export.row_cap` | `100000` | Hard cap on rows in collection exports |
 
 ## Scheduling
 
 | Key | Default | Purpose |
 |---|---|---|
-| `scheduling.purge_expired.enabled` | `true` | Auto-register the daily purge job |
+| `scheduling.purge_expired.enabled` | `true` | Auto-register the daily `privacy:purge-expired` job (expired consents and export files) |
 | `scheduling.purge_expired.cron` | `0 3 * * *` | Override the cron expression |
 | `scheduling.purge_expired.prune` | `false` | Delete expired rows instead of withdrawing |
 | `scheduling.purge_expired.timezone` | `null` | Run in a specific timezone |
+| `scheduling.process_deletions.enabled` | `false` | Run `privacy:process-deletions` automatically. Check every overdue deletion with `--dry-run` first: all of them will be carried out |
+| `scheduling.process_deletions.cron` | `0 4 * * *` | Override the cron expression |
+| `scheduling.process_deletions.timezone` | `null` | Run in a specific timezone |
 
 ## Environment variables
 

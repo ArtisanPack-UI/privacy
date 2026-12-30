@@ -120,6 +120,10 @@
 				</button>
 			</div>
 
+			@error( 'notification' )
+				<p class="text-error text-sm" role="alert">{{ $message }}</p>
+			@enderror
+
 			<div class="flex flex-wrap gap-2">
 				<button type="button" class="btn btn-sm" wire:click="setStatus( '{{ \ArtisanPackUI\Privacy\Models\BreachNotification::STATUS_INVESTIGATING }}' )">
 					{{ __( 'Mark investigating' ) }}
@@ -145,7 +149,12 @@
 							@elseif( isset( $entry['recipient_count'] ) )
 								— {{ $entry['recipient_count'] }} {{ __( 'recipient(s)' ) }}
 							@endif
-							<span class="opacity-60">· {{ $entry['notified_at'] ?? '' }}</span>
+							@if( false === ( $entry['dispatched'] ?? null ) || 0 === ( $entry['recipient_count'] ?? null ) )
+								<span class="text-error">· {{ __( 'Not sent' ) }}</span>
+								<span class="opacity-60">· {{ $entry['attempted_at'] ?? $entry['notified_at'] ?? '' }}</span>
+							@else
+								<span class="opacity-60">· {{ $entry['notified_at'] ?? '' }}</span>
+							@endif
 						</li>
 					@endforeach
 				</ul>

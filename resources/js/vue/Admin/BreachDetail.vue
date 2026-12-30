@@ -45,6 +45,15 @@ const props = withDefaults( defineProps<BreachDetailProps>(), {
 
 type ActionKey = 'notify_authority' | 'notify_users' | 'set_status' | 'add_remediation';
 
+/**
+ * True when a history entry records an attempt that reached nobody.
+ *
+ * @since 1.1.1
+ */
+function wasNotSent( entry: Record<string, unknown> ): boolean {
+	return false === entry.dispatched || 0 === entry.recipient_count;
+}
+
 const breach = ref<AdminBreachDetailPayload | null>( null );
 const loading = ref( false );
 const error = ref<string | null>( null );
@@ -95,6 +104,7 @@ async function load(): Promise<void> {
 
 async function dispatchAction( action: ActionKey, body: Record<string, unknown> = {} ): Promise<void> {
 	acting.value = action;
+	error.value = null;
 	try {
 		const response = await fetcher()( `${ baseUrl.value }/actions`, {
 			method: 'POST',
@@ -108,7 +118,16 @@ async function dispatchAction( action: ActionKey, body: Record<string, unknown> 
 			body: JSON.stringify( { action, ...body } ),
 		} );
 		if ( ! response.ok ) {
-			throw new Error( `Action failed (${ response.status })` );
+			// A notification that reached nobody comes back as an error with
+			// the reason and the updated breach.
+			const failure = ( await response.json().catch( () => null ) ) as {
+				message?: string;
+				data?: AdminBreachDetailPayload;
+			} | null;
+			if ( failure?.data ) {
+				breach.value = failure.data;
+			}
+			throw new Error( failure?.message || `Action failed (${ response.status })` );
 		}
 		const json = ( await response.json() ) as { data: AdminBreachDetailPayload };
 		breach.value = json.data;
@@ -225,7 +244,8 @@ onMounted( () => {
 						<span v-else-if="undefined !== entry.recipient_count">
 							— {{ String( entry.recipient_count ) }} recipient(s)
 						</span>
-						<span> · {{ String( entry.notified_at ?? '' ) }}</span>
+						<span v-if="wasNotSent( entry )"> · Not sent</span>
+						<span> · {{ String( entry.notified_at ?? entry.attempted_at ?? '' ) }}</span>
 					</li>
 				</ul>
 			</section>

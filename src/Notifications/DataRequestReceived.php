@@ -27,8 +27,26 @@ class DataRequestReceived extends DataRequestNotification
 				'id'   => $this->request->id,
 			] ) )
 			->line( __( 'We will get back to you within :days days as required by the applicable regulations.', [
-				'days' => optional( $this->request->due_at )->diffInDays( now() ) ?? config( 'artisanpack.privacy.data_requests.response_days.default', 30 ),
+				'days' => $this->daysLeft(),
 			] ) );
+	}
+
+	/**
+	 * Whole days until the request is due, rounded up.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @return int
+	 */
+	protected function daysLeft(): int
+	{
+		$due = $this->request->due_at;
+
+		if ( null === $due ) {
+			return (int) config( 'artisanpack.privacy.data_requests.response_days.default', 30 );
+		}
+
+		return max( 1, (int) ceil( ( $due->getTimestamp() - now()->getTimestamp() ) / 86400 ) );
 	}
 
 	protected function notificationKey(): string

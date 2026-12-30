@@ -21,6 +21,7 @@ declare( strict_types=1 );
 namespace ArtisanPackUI\Privacy\Livewire;
 
 use ArtisanPackUI\Privacy\Models\DataRequest;
+use ArtisanPackUI\Privacy\Services\DataExportService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -280,7 +281,10 @@ class PrivacyDashboard extends Component
 
 	/**
 	 * Returns the URL the user should be sent to for a completed export, or
-	 * null when no download URL is stored.
+	 * null when there is no file to download (any more).
+	 *
+	 * The browser can call this with any request, so a request of someone
+	 * else gives null.
 	 *
 	 * @since 1.0.0
 	 *
@@ -290,23 +294,15 @@ class PrivacyDashboard extends Component
 	 */
 	public function downloadUrlFor( DataRequest $request ): ?string
 	{
-		if ( DataRequest::TYPE_EXPORT !== $request->type ) {
+		$subject = $this->subject();
+
+		if ( ! $subject instanceof Model
+			|| $subject->getMorphClass() !== $request->requestable_type
+			|| (string) $subject->getKey() !== (string) $request->requestable_id ) {
 			return null;
 		}
 
-		if ( DataRequest::STATUS_COMPLETED !== $request->status ) {
-			return null;
-		}
-
-		$payload = $request->data;
-
-		if ( ! is_array( $payload ) ) {
-			return null;
-		}
-
-		$url = $payload['download_url'] ?? null;
-
-		return is_string( $url ) && '' !== $url ? $url : null;
+		return app( DataExportService::class )->downloadUrlFor( $request );
 	}
 
 	/**

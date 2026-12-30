@@ -125,3 +125,12 @@ it( 'writes export to file with a signed download URL and an expiry marker', fun
 	Storage::disk( 'local' )->assertExists( $result['path'] );
 	Storage::disk( 'local' )->assertExists( $result['path'] . '.expires' );
 } );
+
+it( 'fails when the disk does not store the export', function (): void {
+	$disk = Mockery::mock( Illuminate\Contracts\Filesystem\Filesystem::class );
+	$disk->shouldReceive( 'put' )->once()->andReturnFalse();
+	$disk->shouldReceive( 'delete' )->andReturnTrue();
+	Storage::shouldReceive( 'disk' )->andReturn( $disk );
+
+	app( DataExportService::class )->exportToFile( ExportSubject::create( [ 'email' => 'jacob@example.com' ] ) );
+} )->throws( RuntimeException::class );

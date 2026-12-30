@@ -147,3 +147,26 @@ it( 'reports when no types are auto-processable', function (): void {
 		->assertExitCode( 0 )
 		->expectsOutputToContain( 'No request types are configured for auto-processing.' );
 } );
+
+it( 'reaches a newer request when an older one keeps failing', function (): void {
+	Notification::fake();
+	config( [ 'artisanpack.privacy.data_requests.export_format' => 'pdf' ] );
+
+	$subject = TestSubject::create();
+	$file    = fn ( string $type ): DataRequest => DataRequest::factory()->create( [
+		'requestable_type' => $subject->getMorphClass(),
+		'requestable_id'   => $subject->getKey(),
+		'type'             => $type,
+		'status'           => DataRequest::STATUS_PENDING,
+	] );
+
+	$file( DataRequest::TYPE_EXPORT );
+	$this->travel( 1 )->minutes();
+	$newer = $file( DataRequest::TYPE_ACCESS );
+	$this->travel( 1 )->minutes();
+
+	$this->artisan( 'privacy:process-requests', [ '--limit' => 1 ] )->assertExitCode( 1 );
+	$this->artisan( 'privacy:process-requests', [ '--limit' => 1 ] )->assertExitCode( 0 );
+
+	expect( $newer->fresh()->status )->toBe( DataRequest::STATUS_COMPLETED );
+} );

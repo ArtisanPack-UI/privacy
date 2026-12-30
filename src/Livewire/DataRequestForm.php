@@ -22,6 +22,7 @@ namespace ArtisanPackUI\Privacy\Livewire;
 
 use ArtisanPackUI\Privacy\Models\DataRequest;
 use ArtisanPackUI\Privacy\Services\DataRequestService;
+use ArtisanPackUI\Privacy\Support\SubjectNotifier;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
@@ -164,7 +165,7 @@ class DataRequestForm extends Component
 		}
 
 		$this->submitted        = true;
-		$this->verificationSent = (bool) config( 'artisanpack.privacy.data_requests.require_verification', true );
+		$this->verificationSent = app( SubjectNotifier::class )->sendsVerificationFor( $request );
 
 		$this->dispatch(
 			'privacy:data-request-submitted',

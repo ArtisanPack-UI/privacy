@@ -64,12 +64,15 @@ class PrivacyPolicyController
 	 * `/policy/1.2.0?locale=fr` resolves the same version in another
 	 * locale when one exists.
 	 *
+	 * Only published versions are served. A draft gets the same 404 as a
+	 * version that does not exist.
+	 *
 	 * @since 1.0.0
 	 *
 	 * @param  Request  $request Incoming request.
 	 * @param  string   $version Version string.
 	 *
-	 * @throws NotFoundHttpException When the version is unknown.
+	 * @throws NotFoundHttpException When the version is unknown or not published.
 	 *
 	 * @return View
 	 */
@@ -78,6 +81,7 @@ class PrivacyPolicyController
 		$locale = $this->resolveLocale( $request );
 
 		$policy = PrivacyPolicy::query()
+			->published()
 			->forVersion( $version )
 			->forLocale( $locale )
 			->latestFirst()
@@ -85,6 +89,7 @@ class PrivacyPolicyController
 
 		if ( ! $policy instanceof PrivacyPolicy ) {
 			$policy = PrivacyPolicy::query()
+				->published()
 				->forVersion( $version )
 				->latestFirst()
 				->first();
@@ -118,7 +123,7 @@ class PrivacyPolicyController
 			static fn () => PrivacyPolicy::query()
 				->forRegulation( $policy->regulation )
 				->forLocale( $policy->locale )
-				->whereNotNull( 'published_at' )
+				->published()
 				->latestFirst()
 				->select( [ 'id', 'version', 'locale', 'regulation', 'published_at' ] )
 				->limit( 50 )
@@ -127,7 +132,7 @@ class PrivacyPolicyController
 
 		$availableLocales = PrivacyPolicy::query()
 			->forRegulation( $policy->regulation )
-			->whereNotNull( 'published_at' )
+			->published()
 			->select( 'locale' )
 			->distinct()
 			->pluck( 'locale' )
@@ -163,7 +168,7 @@ class PrivacyPolicyController
 	protected function resolveActivePolicy( Request $request, string $locale ): ?PrivacyPolicy
 	{
 		$regulation = $this->resolveRegulation( $request );
-		$base       = PrivacyPolicy::query()->active()->latestFirst();
+		$base       = PrivacyPolicy::query()->active()->futureLast()->latestFirst();
 
 		if ( null !== $regulation ) {
 			$specific = $this->firstForLocale(

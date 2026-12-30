@@ -22,7 +22,9 @@ namespace ArtisanPackUI\Privacy\Http\Controllers\Api;
 use ArtisanPackUI\Privacy\Http\Requests\StoreDataRequestRequest;
 use ArtisanPackUI\Privacy\Models\DataRequest;
 use ArtisanPackUI\Privacy\Regulations\RegulationRegistry;
+use ArtisanPackUI\Privacy\Services\DataExportService;
 use ArtisanPackUI\Privacy\Services\DataRequestService;
+use ArtisanPackUI\Privacy\Support\SubjectNotifier;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -74,7 +76,7 @@ class DataRequestApiController extends Controller
 			'id'                => $result->id,
 			'type'              => $result->type,
 			'status'            => $result->status,
-			'verification_sent' => (bool) config( 'artisanpack.privacy.data_requests.require_verification', true ),
+			'verification_sent' => app( SubjectNotifier::class )->sendsVerificationFor( $result ),
 		], 201 );
 	}
 
@@ -109,14 +111,12 @@ class DataRequestApiController extends Controller
 			->limit( $limit )
 			->get();
 
+		$exports    = app( DataExportService::class );
 		$applicable = $registry->applicableFor( $request );
 
 		return response()->json( [
 			'regulation' => $applicable?->key(),
-			'requests'   => $rows->map( static function ( DataRequest $row ): array {
-				$payload     = is_array( $row->data ) ? $row->data : [];
-				$downloadUrl = is_string( $payload['download_url'] ?? null ) ? (string) $payload['download_url'] : null;
-
+			'requests'   => $rows->map( static function ( DataRequest $row ) use ( $exports ): array {
 				return [
 					'id'           => $row->id,
 					'type'         => $row->type,
@@ -125,10 +125,7 @@ class DataRequestApiController extends Controller
 					'created_at'   => $row->created_at?->toIso8601String(),
 					'due_at'       => $row->due_at?->toIso8601String(),
 					'completed_at' => $row->completed_at?->toIso8601String(),
-					'download_url' => DataRequest::TYPE_EXPORT === $row->type
-						&& DataRequest::STATUS_COMPLETED === $row->status
-							? $downloadUrl
-							: null,
+					'download_url' => $exports->downloadUrlFor( $row ),
 				];
 			} )->all(),
 		] );
