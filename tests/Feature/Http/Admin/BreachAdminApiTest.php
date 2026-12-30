@@ -178,3 +178,21 @@ it( 'serves the compliance report via the API', function (): void {
 
 	expect( $response->json( 'data.breaches.total' ) )->toBeGreaterThanOrEqual( 1 );
 } );
+
+it( 'answers with an error and the updated breach when a notification reached nobody', function ( string $action, string $column ): void {
+	Mail::spy();
+	config()->set( 'artisanpack.privacy.breach.authority_email', '' );
+
+	$breach = BreachNotification::factory()->create( [ 'affected_users' => [], $column => null ] );
+
+	$this->postJson( "/api/privacy/admin/breaches/{$breach->id}/actions", [ 'action' => $action ] )
+		->assertUnprocessable()
+		->assertJsonPath( 'message', fn ( string $message ): bool => str_starts_with( $message, 'Nothing was sent' ) )
+		->assertJsonPath( "data.{$column}", null )
+		->assertJsonPath( 'data.notifications_sent.0.dispatched', false );
+
+	expect( $breach->fresh()->{$column} )->toBeNull();
+} )->with( [
+	[ 'notify_authority', 'authority_notified_at' ],
+	[ 'notify_users', 'users_notified_at' ],
+] );

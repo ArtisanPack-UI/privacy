@@ -44,6 +44,15 @@ const DEFAULT_ENDPOINT = '/api/privacy/admin/breaches';
 
 type ActionKey = 'notify_authority' | 'notify_users' | 'set_status' | 'add_remediation';
 
+/**
+ * True when a history entry records an attempt that reached nobody.
+ *
+ * @since 1.1.1
+ */
+function wasNotSent( entry: Record<string, unknown> ): boolean {
+	return false === entry.dispatched || 0 === entry.recipient_count;
+}
+
 export function BreachDetail( props: BreachDetailProps ): JSX.Element {
 	const {
 		breachId,
@@ -108,6 +117,7 @@ export function BreachDetail( props: BreachDetailProps ): JSX.Element {
 	const dispatchAction = useCallback(
 		async ( action: ActionKey, body: Record<string, unknown> = {} ): Promise<void> => {
 			setActing( action );
+			setError( null );
 			try {
 				const response = await fetcher( `${ baseUrl }/actions`, {
 					method: 'POST',
@@ -121,7 +131,16 @@ export function BreachDetail( props: BreachDetailProps ): JSX.Element {
 					body: JSON.stringify( { action, ...body } ),
 				} );
 				if ( ! response.ok ) {
-					throw new Error( `Action failed (${ response.status })` );
+					// A notification that reached nobody comes back as an error
+					// with the reason and the updated breach.
+					const failure = ( await response.json().catch( () => null ) ) as {
+						message?: string;
+						data?: AdminBreachDetailPayload;
+					} | null;
+					if ( failure?.data ) {
+						setBreach( failure.data );
+					}
+					throw new Error( failure?.message || `Action failed (${ response.status })` );
 				}
 				const json = ( await response.json() ) as { data: AdminBreachDetailPayload };
 				setBreach( json.data );
@@ -237,7 +256,8 @@ export function BreachDetail( props: BreachDetailProps ): JSX.Element {
 										{ undefined !== entry.recipient_count && (
 											<span> — { String( entry.recipient_count ) } recipient(s)</span>
 										) }
-										<span> · { String( entry.notified_at ?? '' ) }</span>
+										{ wasNotSent( entry ) && <span> · Not sent</span> }
+										<span> · { String( entry.notified_at ?? entry.attempted_at ?? '' ) }</span>
 									</li>
 								) ) }
 							</ul>

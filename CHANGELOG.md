@@ -22,6 +22,7 @@
 - The `received`, `processing` and `rejected` notifications, which nothing sent before either, now go out on the channels set in `notifications.*`. The note of an admin who rejects a request is not sent to the user.
 - `verification_sent` in `POST /api/privacy/data-requests` is false when no verification link is sent.
 - The "received" email no longer states a negative, fractional number of days.
+- A breach is no longer marked as notified when nothing was sent. `authority_notified_at` and `users_notified_at` are only set when at least one email went out; the attempt is still recorded in `notifications_sent`. The breach screens (Livewire, React and Vue) say why nothing was sent, and the API action answers 422 with a `message` and the breach. Dates set by earlier versions are not changed: check breaches whose history has an entry with `"dispatched": false` or `"recipient_count": 0`.
 - A failing completion email no longer fails the export job.
 
 ## [1.1.0] - 2026-07-21

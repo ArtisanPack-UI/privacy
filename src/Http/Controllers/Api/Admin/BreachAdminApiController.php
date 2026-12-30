@@ -170,6 +170,9 @@ class BreachAdminApiController extends Controller
 	 *
 	 * Body: `{ "action": "notify_authority|notify_users|set_status|add_remediation", … }`.
 	 *
+	 * Answers 422 with a `message` and the breach when a notification action
+	 * sent nothing.
+	 *
 	 * @since 1.0.0
 	 *
 	 * @param  Request                    $request Incoming request.
@@ -196,11 +199,15 @@ class BreachAdminApiController extends Controller
 
 		switch ( $validated['action'] ) {
 			case self::ACTION_NOTIFY_AUTHORITY:
-				$service->notifyAuthority( $breach );
+				if ( ! $service->notifyAuthority( $breach ) ) {
+					return $this->notSent( $id, $service, $service->authorityNotSentMessage() );
+				}
 				break;
 
 			case self::ACTION_NOTIFY_USERS:
-				$service->notifyAffectedUsers( $breach );
+				if ( 0 === $service->notifyAffectedUsers( $breach ) ) {
+					return $this->notSent( $id, $service, $service->usersNotSentMessage() );
+				}
 				break;
 
 			case self::ACTION_SET_STATUS:
@@ -223,6 +230,27 @@ class BreachAdminApiController extends Controller
 		}
 
 		return $this->show( $id, $service );
+	}
+
+	/**
+	 * Response for a notification action that sent nothing. Carries the
+	 * breach as well, because the attempt was added to its history.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @param  int                        $id      Breach primary key.
+	 * @param  BreachNotificationService  $service Notification service.
+	 * @param  string                     $message Why nothing was sent.
+	 *
+	 * @return JsonResponse
+	 */
+	protected function notSent( int $id, BreachNotificationService $service, string $message ): JsonResponse
+	{
+		$response = $this->show( $id, $service );
+
+		return $response
+			->setData( [ 'message' => $message ] + $response->getData( true ) )
+			->setStatusCode( 422 );
 	}
 
 	/**

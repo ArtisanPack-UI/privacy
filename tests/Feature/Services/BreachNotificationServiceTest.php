@@ -137,3 +137,43 @@ it( 'notifies each affected user and returns the count', function (): void {
 
 	Mail::shouldHaveReceived( 'raw' )->twice();
 } );
+
+it( 'does not mark the authority as notified when nothing was sent', function (): void {
+	Mail::spy();
+	config()->set( 'artisanpack.privacy.breach.authority_email', '' );
+
+	$breach = BreachNotification::factory()->create( [ 'authority_notified_at' => null ] );
+
+	$this->service->notifyAuthority( $breach );
+
+	$breach->refresh();
+	expect( $breach->authority_notified_at )->toBeNull();
+	expect( $breach->notifications_sent[0]['notified_at'] )->toBeNull();
+	expect( $breach->notifications_sent[0]['attempted_at'] )->not->toBeNull();
+} );
+
+it( 'does not mark users as notified when nobody could be reached', function (): void {
+	Mail::spy();
+
+	$breach = BreachNotification::factory()->create( [
+		'users_notified_at' => null,
+		'affected_users'    => [ [ 'name' => 'Missing email' ], '' ],
+	] );
+
+	expect( $this->service->notifyAffectedUsers( $breach ) )->toBe( 0 );
+
+	$breach->refresh();
+	expect( $breach->users_notified_at )->toBeNull();
+	expect( $breach->notifications_sent[0] )->toMatchArray( [ 'recipient_count' => 0, 'dispatched' => false, 'notified_at' => null ] );
+} );
+
+it( 'keeps an earlier notification date when a later attempt sends nothing', function (): void {
+	Mail::spy();
+	config()->set( 'artisanpack.privacy.breach.authority_email', '' );
+
+	$breach = BreachNotification::factory()->create( [ 'authority_notified_at' => '2026-03-01 08:00:00' ] );
+
+	$this->service->notifyAuthority( $breach );
+
+	expect( $breach->fresh()->authority_notified_at->toDateString() )->toBe( '2026-03-01' );
+} );

@@ -105,8 +105,8 @@ class BreachNotificationService
 	 *
 	 * Reads the recipient from `artisanpack.privacy.breach.authority_email`
 	 * — when no recipient is configured, the method records the
-	 * intent in `notifications_sent` and returns without dispatching mail
-	 * so applications can preview the workflow before wiring real delivery.
+	 * attempt in `notifications_sent` and returns false without dispatching
+	 * mail or setting `authority_notified_at`.
 	 *
 	 * @since 1.0.0
 	 *
@@ -139,10 +139,13 @@ class BreachNotificationService
 			'channel'      => 'authority',
 			'recipient'    => '' === trim( $recipient ) ? null : $recipient,
 			'dispatched'   => $sent,
-			'notified_at'  => now()->toIso8601String(),
+			'attempted_at' => now()->toIso8601String(),
+			'notified_at'  => $sent ? now()->toIso8601String() : null,
 		] );
 
-		$breach->forceFill( [ 'authority_notified_at' => now() ] )->save();
+		if ( $sent ) {
+			$breach->forceFill( [ 'authority_notified_at' => now() ] )->save();
+		}
 
 		return $sent;
 	}
@@ -150,7 +153,7 @@ class BreachNotificationService
 	/**
 	 * Send the user notification email to every affected user and stamp
 	 * `users_notified_at`. Returns the number of users successfully
-	 * notified.
+	 * notified. When that is zero, only the attempt is recorded.
 	 *
 	 * Each entry of `affected_users` may be an email string or an
 	 * associative array with `email` (required) and optional `name`,
@@ -192,12 +195,40 @@ class BreachNotificationService
 		$this->recordNotification( $breach, [
 			'channel'         => 'users',
 			'recipient_count' => $count,
-			'notified_at'     => now()->toIso8601String(),
+			'dispatched'      => $count > 0,
+			'attempted_at'    => now()->toIso8601String(),
+			'notified_at'     => $count > 0 ? now()->toIso8601String() : null,
 		] );
 
-		$breach->forceFill( [ 'users_notified_at' => now() ] )->save();
+		if ( $count > 0 ) {
+			$breach->forceFill( [ 'users_notified_at' => now() ] )->save();
+		}
 
 		return $count;
+	}
+
+	/**
+	 * Explains why {@see notifyAuthority()} sent nothing.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @return string
+	 */
+	public function authorityNotSentMessage(): string
+	{
+		return __( 'Nothing was sent: no authority email address is configured (PRIVACY_BREACH_AUTHORITY_EMAIL).' );
+	}
+
+	/**
+	 * Explains why {@see notifyAffectedUsers()} sent nothing.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @return string
+	 */
+	public function usersNotSentMessage(): string
+	{
+		return __( 'Nothing was sent: this breach has no affected users with an email address.' );
 	}
 
 	/**

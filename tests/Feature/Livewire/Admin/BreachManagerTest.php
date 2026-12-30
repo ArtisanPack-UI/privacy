@@ -185,3 +185,22 @@ it( 'exports breach documentation as CSV', function (): void {
 	expect( $body )->toContain( 'BR-CSV-001' );
 	expect( $body )->toContain( 'CSV export incident' );
 } );
+
+it( 'says so when a breach notification reached nobody', function ( string $method, string $column ): void {
+	Mail::spy();
+	config()->set( 'artisanpack.privacy.breach.authority_email', '' );
+
+	$breach = BreachNotification::factory()->create( [ 'affected_users' => [], $column => null ] );
+
+	Livewire::test( BreachDetail::class, [ 'breachId' => $breach->id ] )
+		->call( $method )
+		->assertHasErrors( 'notification' )
+		->assertNotDispatched( 'privacy:breach-notified' )
+		->assertSee( 'Nothing was sent' )
+		->assertSee( 'Not sent' );
+
+	expect( $breach->fresh()->{$column} )->toBeNull();
+} )->with( [
+	[ 'notifyAuthority', 'authority_notified_at' ],
+	[ 'notifyUsers', 'users_notified_at' ],
+] );

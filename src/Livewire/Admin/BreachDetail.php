@@ -112,7 +112,15 @@ class BreachDetail extends Component
 			return;
 		}
 
-		app( BreachNotificationService::class )->notifyAuthority( $breach );
+		$this->resetErrorBag( 'notification' );
+
+		$service = app( BreachNotificationService::class );
+
+		if ( ! $service->notifyAuthority( $breach ) ) {
+			$this->addError( 'notification', $service->authorityNotSentMessage() );
+
+			return;
+		}
 
 		$this->dispatch( 'privacy:breach-notified', id: $breach->id, channel: 'authority' );
 	}
@@ -132,7 +140,15 @@ class BreachDetail extends Component
 			return;
 		}
 
-		app( BreachNotificationService::class )->notifyAffectedUsers( $breach );
+		$this->resetErrorBag( 'notification' );
+
+		$service = app( BreachNotificationService::class );
+
+		if ( 0 === $service->notifyAffectedUsers( $breach ) ) {
+			$this->addError( 'notification', $service->usersNotSentMessage() );
+
+			return;
+		}
 
 		$this->dispatch( 'privacy:breach-notified', id: $breach->id, channel: 'users' );
 	}
