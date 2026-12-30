@@ -62,8 +62,8 @@ These power the consent banner UI **and** seed `privacy_consent_categories` rows
 | `data_requests.require_verification` | `true` | Force email-token verification before any processing |
 | `data_requests.verification_method` | `email` | `email` or `manual` |
 | `data_requests.allowed_types` | `[access, export, deletion, rectification]` | Removing a type disables it in the API + UI |
-| `data_requests.auto_process.access` | `true` | Auto-mark verified access requests as processing |
-| `data_requests.auto_process.export` | `true` | Auto-generate the export file on verification |
+| `data_requests.auto_process.access` | `true` | Let `privacy:process-requests` fulfil verified access requests |
+| `data_requests.auto_process.export` | `true` | Let `privacy:process-requests` generate the export file for verified requests |
 | `data_requests.auto_process.deletion` | `false` | **Never** auto-process — requires manual review |
 | `data_requests.response_days` | `{gdpr: 30, ccpa: 45, default: 30}` | Sets `due_at` |
 | `data_requests.export_format` | `json` | `json`, `csv`, or `xml` |

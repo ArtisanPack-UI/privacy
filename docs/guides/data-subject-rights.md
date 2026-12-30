@@ -6,9 +6,9 @@ The package supports four rights out of the box: **access**, **export**, **delet
 
 1. User submits a request via the `<DataRequestForm />` / `<livewire:privacy-data-request-form />` component
 2. The package emails a verification link (when `require_verification = true`)
-3. User clicks the link → `VerifyDataRequest` confirms the request and dispatches the `DataAccessRequested` / `DataExportRequested` / `DataDeletionRequested` / `DataRectificationRequested` event
-4. Listeners auto-process (access + export) or notify the admin (deletion + rectification)
-5. On completion, `DataRequestCompleted` is sent with a download URL when applicable
+3. User confirms the link → the request moves to `processing`. Access and export requests are queued for `privacy:process-requests`
+4. `privacy:process-requests` fulfils the queued requests. Deletion and rectification requests wait for an admin
+5. On completion, `DataRequestCompleted` is sent with a download URL when applicable. The export is also offered on the user's privacy dashboard until the file expires (`export.file_retention_minutes`)
 
 ## Auto-processing
 
@@ -17,17 +17,28 @@ Configure per-type in `config/artisanpack/privacy.php`:
 ```php
 'data_requests' => [
     'auto_process' => [
-        'access'   => true,   // mark verified access requests as processing
+        'access'   => true,   // fulfil verified access requests
         'export'   => true,   // generate the export file and email a download link
         'deletion' => false,  // ALWAYS manual — never auto-delete
     ],
 ],
 ```
 
-Even with auto-processing on, the package still runs a scheduled sweep to catch any requests that slipped past the listeners (e.g. the queue worker was down):
+Requests are fulfilled by an Artisan command, which the package does not schedule for you. Add it to your scheduler:
+
+```php
+$schedule->command('privacy:process-requests')->daily();
+```
+
+The command skips requests that an admin has approved, completed or rejected, so approving a request means you fulfil it by hand.
+
+### Requests from before 1.1.1
+
+Before 1.1.1, verified requests were never picked up. The command reports how many of those are still waiting but does not touch them, because they can be months old. Look at them first, then process them:
 
 ```bash
-php artisan privacy:process-requests
+php artisan privacy:process-requests --include-stuck --dry-run
+php artisan privacy:process-requests --include-stuck
 ```
 
 ## Deadlines

@@ -33,6 +33,7 @@ use ArtisanPackUI\Privacy\Models\DataRequestLog;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
@@ -88,7 +89,6 @@ class DataExportService
 	{
 		$payload   = $this->export( $subject, $format );
 		$disk      = $this->disk();
-		$ttl       = (int) config( 'artisanpack.privacy.export.url_ttl', 60 );
 		$retention = (int) config( 'artisanpack.privacy.export.file_retention_minutes', 1440 );
 
 		$filename = sprintf(
@@ -106,13 +106,73 @@ class DataExportService
 
 		return [
 			'path'       => $filename,
-			'url'        => URL::temporarySignedRoute(
-				'privacy.exports.download',
-				Carbon::now()->addMinutes( $ttl ),
-				[ 'path' => $filename ],
-			),
+			'url'        => $this->signedUrl( $filename ),
 			'expires_at' => $expiresAt->toIso8601String(),
 		];
+	}
+
+	/**
+	 * Returns a working download link for a completed export request, or
+	 * null when there is nothing left to download.
+	 *
+	 * Signed links are short-lived (`export.url_ttl`) while the file is kept
+	 * for longer (`export.file_retention_minutes`), so the link is signed
+	 * again on each call for as long as the file is available. Only call this
+	 * for the subject the request belongs to.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @param  DataRequest  $request Request to build the link for.
+	 *
+	 * @return string|null
+	 */
+	public function downloadUrlFor( DataRequest $request ): ?string
+	{
+		if ( DataRequest::TYPE_EXPORT !== $request->type || DataRequest::STATUS_COMPLETED !== $request->status ) {
+			return null;
+		}
+
+		$data = is_array( $request->data ) ? $request->data : [];
+		$path = $data['export_path'] ?? null;
+
+		// Links stored by the application itself carry no path, so they are
+		// returned as they are.
+		if ( ! is_string( $path ) || '' === $path ) {
+			$url = $data['download_url'] ?? null;
+
+			return is_string( $url ) && '' !== $url ? $url : null;
+		}
+
+		$expiresAt = $data['export_expires_at'] ?? null;
+
+		if ( is_string( $expiresAt ) && '' !== $expiresAt && Carbon::parse( $expiresAt )->isPast() ) {
+			return null;
+		}
+
+		if ( ! Route::has( 'privacy.exports.download' ) || ! Storage::disk( $this->disk() )->exists( $path ) ) {
+			return null;
+		}
+
+		return $this->signedUrl( $path );
+	}
+
+	/**
+	 * Deletes an export file and its expiry marker.
+	 *
+	 * The marker goes last, so a file that could not be deleted keeps it and
+	 * is tried again on the next cleanup.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @param  string  $path Path returned by {@see exportToFile()}.
+	 *
+	 * @return bool True when both files are gone.
+	 */
+	public function deleteExport( string $path ): bool
+	{
+		$disk = Storage::disk( $this->disk() );
+
+		return $disk->delete( $path ) && $disk->delete( $path . '.expires' );
 	}
 
 	/**
@@ -412,6 +472,24 @@ class DataExportService
 		}
 
 		return $rows;
+	}
+
+	/**
+	 * Signs a download link valid for `artisanpack.privacy.export.url_ttl` minutes.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @param  string  $path Stored export path.
+	 *
+	 * @return string
+	 */
+	protected function signedUrl( string $path ): string
+	{
+		return URL::temporarySignedRoute(
+			'privacy.exports.download',
+			Carbon::now()->addMinutes( (int) config( 'artisanpack.privacy.export.url_ttl', 60 ) ),
+			[ 'path' => $path ],
+		);
 	}
 
 	/**

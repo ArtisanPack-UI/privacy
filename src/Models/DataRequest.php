@@ -60,6 +60,26 @@ class DataRequest extends Model
 	public const TYPE_RECTIFICATION = 'rectification';
 
 	/**
+	 * Log action written when a request is queued for `privacy:process-requests`.
+	 *
+	 * @since 1.1.1
+	 */
+	public const LOG_AUTO_PROCESS_QUEUED = 'auto_process_queued';
+
+	/**
+	 * Request types that may be processed without an admin. Deletion and
+	 * rectification always need a person.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @var array<int, string>
+	 */
+	public const AUTO_PROCESSABLE_TYPES = [
+		self::TYPE_ACCESS,
+		self::TYPE_EXPORT,
+	];
+
+	/**
 	 * Table name.
 	 *
 	 * @var string
@@ -124,6 +144,65 @@ class DataRequest extends Model
 	public function logs(): HasMany
 	{
 		return $this->hasMany( DataRequestLog::class, 'data_request_id' );
+	}
+
+	/**
+	 * Queues the request for `privacy:process-requests` by writing an
+	 * audit-log entry. Does nothing when the type may not be processed
+	 * automatically or is switched off in the configuration.
+	 *
+	 * The command skips `processing` requests without this entry, so
+	 * requests that were verified before 1.1.1 are not picked up by surprise.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @return void
+	 */
+	public function queueForAutoProcessing(): void
+	{
+		if ( ! in_array( $this->type, self::AUTO_PROCESSABLE_TYPES, true ) ) {
+			return;
+		}
+
+		if ( true !== (bool) config( "artisanpack.privacy.data_requests.auto_process.{$this->type}", false ) ) {
+			return;
+		}
+
+		$this->logs()->create( [
+			'action'      => self::LOG_AUTO_PROCESS_QUEUED,
+			'description' => __( 'Queued for automatic processing.' ),
+		] );
+	}
+
+	/**
+	 * Returns true when an admin has taken the request over.
+	 *
+	 * The log is checked as well as `processed_by`, because `processed_by`
+	 * stays empty for admins whose id is not numeric.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @return bool
+	 */
+	public function isHandledByAdmin(): bool
+	{
+		return null !== $this->processed_by
+			|| $this->logs()->where( 'action', 'approved' )->exists();
+	}
+
+	/**
+	 * Scope: requests no admin has taken over. See {@see isHandledByAdmin()}.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @param  Builder  $query  Query builder.
+	 *
+	 * @return Builder
+	 */
+	public function scopeNotHandledByAdmin( Builder $query ): Builder
+	{
+		return $query->whereNull( 'processed_by' )
+			->whereDoesntHave( 'logs', static fn ( Builder $logs ) => $logs->where( 'action', 'approved' ) );
 	}
 
 	/**

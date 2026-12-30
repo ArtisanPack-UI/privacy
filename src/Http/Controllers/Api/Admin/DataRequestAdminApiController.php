@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -109,7 +110,8 @@ class DataRequestAdminApiController extends Controller
 			'data' => self::serialize( $row, now() ) + [
 				'reason'      => $row->reason,
 				'admin_notes' => $row->admin_notes,
-				'data'        => $row->data,
+				// The download link is meant for the data subject only.
+				'data'        => is_array( $row->data ) ? Arr::except( $row->data, [ 'download_url' ] ) : $row->data,
 				'logs'        => $row->logs->map( static fn ( DataRequestLog $log ): array => [
 					'id'           => $log->id,
 					'action'       => $log->action,

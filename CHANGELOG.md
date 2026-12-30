@@ -7,6 +7,13 @@
 ### Security
 
 - Privacy policy version pages (`/privacy/policy/{version}`) now serve published versions only. Drafts and versions dated in the future return the same 404 as a version that does not exist. The version history and the locale list follow the same rule. Older published versions stay readable. A policy that is active but has no publication date is still shown at `/privacy/policy`, but it has no version page until `published_at` is set.
+- The admin data-request endpoint no longer includes a stored export download link in `data`. The link is meant for the data subject only.
+
+### Fixed
+
+- `privacy:process-requests` now processes access and export requests that were verified through the email link or by an admin, and requests that were filed while verification is switched off. They were moved to `processing`, which the command did not look at, so they were never fulfilled. Requests that an admin approved, completed or rejected are left alone, and one request is never completed twice. Deletion and rectification requests are never processed automatically.
+- Finished exports are now offered on the privacy dashboard (Livewire, React and Vue) and in `GET /api/privacy/data-requests`. The link is signed again on each visit for as long as the file is kept, and disappears once the file has expired.
+- A failing completion email no longer fails the export job.
 
 ## [1.1.0] - 2026-07-21
 

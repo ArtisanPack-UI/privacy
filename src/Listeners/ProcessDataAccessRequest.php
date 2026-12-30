@@ -63,6 +63,8 @@ class ProcessDataAccessRequest
 			'description'     => 'Access request marked as processing by ProcessDataAccessRequest listener.',
 		] );
 
+		$request->queueForAutoProcessing();
+
 		Log::info( 'privacy.data_request.access.processing', [
 			'request_id' => $request->getKey(),
 		] );

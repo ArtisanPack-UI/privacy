@@ -3,9 +3,10 @@
 /**
  * ProcessDataRequests — `privacy:process-requests` Artisan command.
  *
- * Processes pending, verified, auto-processable data subject requests
- * (access and export) on a schedule. Deletion requests are intentionally
- * skipped — they require manual review by a privacy admin.
+ * Processes verified, auto-processable data subject requests (access and
+ * export) on a schedule. Requests an admin has taken over are left alone.
+ * Deletion requests are intentionally skipped — they require manual review
+ * by a privacy admin.
  *
  * @package    ArtisanPack_UI
  * @subpackage Privacy
@@ -21,7 +22,9 @@ namespace ArtisanPackUI\Privacy\Console\Commands;
 
 use ArtisanPackUI\Privacy\Jobs\ProcessDataExportJob;
 use ArtisanPackUI\Privacy\Models\DataRequest;
+use Closure;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -42,10 +45,7 @@ class ProcessDataRequests extends Command
 	 *
 	 * @var array<int, string>
 	 */
-	protected const PROCESSABLE_TYPES = [
-		DataRequest::TYPE_ACCESS,
-		DataRequest::TYPE_EXPORT,
-	];
+	protected const PROCESSABLE_TYPES = DataRequest::AUTO_PROCESSABLE_TYPES;
 
 	/**
 	 * The console command signature.
@@ -55,6 +55,7 @@ class ProcessDataRequests extends Command
 	protected $signature = 'privacy:process-requests
 		{--type= : Limit processing to a single request type (access|export).}
 		{--dry-run : Report what would be processed without writing.}
+		{--include-stuck : Also process requests that were verified before version 1.1.1 and never processed.}
 		{--limit=100 : Maximum number of requests to process in one run.}';
 
 	/**
@@ -95,17 +96,25 @@ class ProcessDataRequests extends Command
 
 		$limit = max( 1, (int) $this->option( 'limit' ) );
 
-		$query = DataRequest::query()
-			->pending()
-			->whereIn( 'type', $types )
-			->orderBy( 'id' )
-			->limit( $limit );
+		$includeStuck = (bool) $this->option( 'include-stuck' );
 
-		if ( true === (bool) config( 'artisanpack.privacy.data_requests.require_verification', true ) ) {
-			$query->whereNotNull( 'verified_at' );
+		if ( ! $includeStuck ) {
+			$this->reportStuckRequests( $types );
 		}
 
-		$requests = $query->get();
+		$requests = $this->openRequests( $types )
+			->where( function ( Builder $query ) use ( $includeStuck ): void {
+				$query->pending()->orWhere( function ( Builder $processing ) use ( $includeStuck ): void {
+					$processing->processing();
+
+					if ( ! $includeStuck ) {
+						$processing->whereHas( 'logs', $this->queuedLog() );
+					}
+				} );
+			} )
+			->orderBy( 'id' )
+			->limit( $limit )
+			->get();
 
 		if ( $requests->isEmpty() ) {
 			$this->info( __( 'No pending requests to process.' ) );
@@ -158,6 +167,68 @@ class ProcessDataRequests extends Command
 	}
 
 	/**
+	 * Unfinished requests of the given types that no admin has taken over
+	 * and that are verified when verification is required.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @param  array<int, string>  $types Request types.
+	 *
+	 * @return Builder
+	 */
+	protected function openRequests( array $types ): Builder
+	{
+		$query = DataRequest::query()
+			->whereIn( 'type', $types )
+			->notHandledByAdmin();
+
+		if ( true === (bool) config( 'artisanpack.privacy.data_requests.require_verification', true ) ) {
+			$query->whereNotNull( 'verified_at' );
+		}
+
+		return $query;
+	}
+
+	/**
+	 * Matches the audit-log entry that queues a request for this command.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @return Closure
+	 */
+	protected function queuedLog(): Closure
+	{
+		return static fn ( Builder $logs ) => $logs->where( 'action', DataRequest::LOG_AUTO_PROCESS_QUEUED );
+	}
+
+	/**
+	 * Mentions verified requests that version 1.1.0 and older left in
+	 * `processing`. They can be months old, so they are not processed (and
+	 * their subjects not emailed) until someone asks for it.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @param  array<int, string>  $types Request types.
+	 *
+	 * @return void
+	 */
+	protected function reportStuckRequests( array $types ): void
+	{
+		$stuck = $this->openRequests( $types )
+			->processing()
+			->whereDoesntHave( 'logs', $this->queuedLog() )
+			->count();
+
+		if ( $stuck > 0 ) {
+			$this->warn( trans_choice(
+				':count request from before version 1.1.1 is still waiting. Review it in the admin, or run this command with --include-stuck.|:count requests from before version 1.1.1 are still waiting. Review them in the admin, or run this command with --include-stuck.',
+				$stuck,
+				[ 'count' => $stuck ],
+			) );
+		}
+	}
+
+	/**
 	 * Dispatches the heavy export-to-file work to the queue so very large
 	 * exports do not block the scheduler tick. Falls back to a synchronous
 	 * dispatch when the application is configured for the `sync` queue
@@ -173,12 +244,12 @@ class ProcessDataRequests extends Command
 	protected function dispatchRequest( DataRequest $request ): void
 	{
 		if ( 'sync' === (string) config( 'queue.default' ) ) {
-			ProcessDataExportJob::dispatchSync( $request->id );
+			ProcessDataExportJob::dispatchSync( $request->id, true );
 
 			return;
 		}
 
-		ProcessDataExportJob::dispatch( $request->id );
+		ProcessDataExportJob::dispatch( $request->id, true );
 	}
 
 	/**

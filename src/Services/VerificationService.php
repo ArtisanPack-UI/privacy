@@ -80,7 +80,8 @@ class VerificationService
 
 	/**
 	 * Marks the supplied request as verified (sets `verified_at` and moves
-	 * the request from `pending` → `processing`).
+	 * the request from `pending` → `processing`). Access and export requests
+	 * are also queued for `privacy:process-requests`.
 	 *
 	 * Returns false when the request is already verified, expired, or no
 	 * longer in a state that accepts verification.
@@ -107,21 +108,33 @@ class VerificationService
 			return false;
 		}
 
-		$request->update( [
-			'verified_at' => Carbon::now(),
-			'status'      => DataRequest::STATUS_PROCESSING,
-		] );
+		return $request->getConnection()->transaction( static function () use ( $request, $method, $performedBy ): bool {
+			$current = DataRequest::query()->lockForUpdate()->find( $request->getKey() );
 
-		DataRequestLog::query()->create( [
-			'data_request_id' => $request->getKey(),
-			'action'          => 'verification.confirmed',
-			'description'     => __( 'Identity verified via :method.', [
-				'method' => $method ?? config( 'artisanpack.privacy.data_requests.verification_method', 'email' ),
-			] ),
-			'performed_by'    => $performedBy,
-		] );
+			// The link may have been opened twice, or an admin may have acted
+			// on the request since it was loaded.
+			if ( null === $current || null !== $current->verified_at || DataRequest::STATUS_PENDING !== $current->status ) {
+				return false;
+			}
 
-		return true;
+			$request->update( [
+				'verified_at' => Carbon::now(),
+				'status'      => DataRequest::STATUS_PROCESSING,
+			] );
+
+			DataRequestLog::query()->create( [
+				'data_request_id' => $request->getKey(),
+				'action'          => 'verification.confirmed',
+				'description'     => __( 'Identity verified via :method.', [
+					'method' => $method ?? config( 'artisanpack.privacy.data_requests.verification_method', 'email' ),
+				] ),
+				'performed_by'    => $performedBy,
+			] );
+
+			$request->queueForAutoProcessing();
+
+			return true;
+		} );
 	}
 
 	/**

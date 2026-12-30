@@ -63,6 +63,8 @@ class ProcessDataExportRequest
 			'description'     => 'Export request marked as processing by ProcessDataExportRequest listener.',
 		] );
 
+		$request->queueForAutoProcessing();
+
 		Log::info( 'privacy.data_request.export.processing', [
 			'request_id' => $request->getKey(),
 		] );
