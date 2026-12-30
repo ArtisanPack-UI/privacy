@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "79cc7859b4726abb292062a183486455",
+    "content-hash": "7d3c2643187bcbda383b5549077c5834",
     "packages": [
         {
             "name": "artisanpack-ui/core",

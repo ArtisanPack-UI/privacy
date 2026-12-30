@@ -115,4 +115,4 @@ For issues, feature requests, and contributions:
 
 ---
 
-*This documentation covers Privacy v1.1.0*
+*This documentation covers Privacy v1.1.1*

@@ -2,12 +2,12 @@
 
 ## [Unreleased]
 
-## [1.1.1] - Unreleased
+## [1.1.1] - 2026-12-30
 
 ### Upgrading
 
-- If your application sends these notifications itself to work around the missing emails, remove that code, or switch the package's version off with `'enabled' => false` under `notifications.verification`, `notifications.received`, `notifications.processing` or `notifications.rejected`.
-
+- The package now sends the verification, received, processing and rejected notifications to the data subject. If your application sends its own to work around the missing emails, remove that code, or switch the package's version off with `'enabled' => false` under `notifications.verification`, `notifications.received`, `notifications.processing` or `notifications.rejected`.
+- Requests that were verified before the upgrade and never fulfilled are not processed automatically. `privacy:process-requests` reports how many there are; run it with `--include-stuck` to process them.
 - **Scheduled deletions still do not run by themselves.** Nothing ever carried out the deletions planned with `DataDeletionService::scheduleForDeletion()`, so your `privacy_scheduled_deletions` table may hold overdue rows. Run `php artisan privacy:process-deletions --dry-run` to see them, and cancel any that should not happen before you run the command or switch its schedule on.
 
 ### Added
