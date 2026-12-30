@@ -23,6 +23,7 @@
 - `verification_sent` in `POST /api/privacy/data-requests` is false when no verification link is sent.
 - The "received" email no longer states a negative, fractional number of days.
 - A breach is no longer marked as notified when nothing was sent. `authority_notified_at` and `users_notified_at` are only set when at least one email went out; the attempt is still recorded in `notifications_sent`. The breach screens (Livewire, React and Vue) say why nothing was sent, and the API action answers 422 with a `message` and the breach. Dates set by earlier versions are not changed: check breaches whose history has an entry with `"dispatched": false` or `"recipient_count": 0`.
+- `privacy:purge-expired`, which is scheduled daily by default, now deletes expired data export files. They stayed on the disk forever, although they could no longer be downloaded. The first run after the upgrade clears the backlog. Only files in `export.directory` that have an `.expires` marker with a past date are deleted. Use `--dry-run` to see the number first. If you switched `scheduling.purge_expired` off, schedule the command yourself.
 - A failing completion email no longer fails the export job.
 
 ## [1.1.0] - 2026-07-21

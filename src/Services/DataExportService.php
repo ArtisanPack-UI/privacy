@@ -30,6 +30,7 @@ use ArtisanPackUI\Privacy\Events\DataExportCollecting;
 use ArtisanPackUI\Privacy\Models\Consent;
 use ArtisanPackUI\Privacy\Models\DataRequest;
 use ArtisanPackUI\Privacy\Models\DataRequestLog;
+use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
@@ -75,7 +76,7 @@ class DataExportService
 	 * download URL valid for `artisanpack.privacy.export.url_ttl` minutes.
 	 *
 	 * The stored file expires automatically — its `expires_at` is recorded
-	 * in a sidecar `<file>.expires` marker so the cleanup command can prune
+	 * in a sidecar `<file>.expires` marker so `privacy:purge-expired` can prune
 	 * stale exports without depending on a queue job.
 	 *
 	 * @since 1.0.0
@@ -173,6 +174,44 @@ class DataExportService
 		$disk = Storage::disk( $this->disk() );
 
 		return $disk->delete( $path ) && $disk->delete( $path . '.expires' );
+	}
+
+	/**
+	 * Deletes export files whose retention period has passed.
+	 *
+	 * Only looks at files directly inside the configured export directory,
+	 * and only touches a file that has an `.expires` marker holding a date in
+	 * the past. Anything else in the directory is left alone.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @param  bool  $dryRun Count without deleting.
+	 *
+	 * @return int Number of expired exports deleted (or found, on a dry run).
+	 */
+	public function purgeExpired( bool $dryRun = false ): int
+	{
+		$directory = $this->directory();
+
+		// Without a directory this would go through the root of the disk.
+		if ( '' === $directory ) {
+			return 0;
+		}
+
+		$disk  = Storage::disk( $this->disk() );
+		$count = 0;
+
+		foreach ( $disk->files( $directory ) as $marker ) {
+			if ( ! str_ends_with( $marker, '.expires' ) || ! $this->isPastMarker( (string) $disk->get( $marker ) ) ) {
+				continue;
+			}
+
+			if ( $dryRun || $this->deleteExport( substr( $marker, 0, -strlen( '.expires' ) ) ) ) {
+				++$count;
+			}
+		}
+
+		return $count;
 	}
 
 	/**
@@ -490,6 +529,23 @@ class DataExportService
 			Carbon::now()->addMinutes( (int) config( 'artisanpack.privacy.export.url_ttl', 60 ) ),
 			[ 'path' => $path ],
 		);
+	}
+
+	/**
+	 * Returns true when the content of an `.expires` marker is a timestamp as
+	 * written by {@see exportToFile()} and lies in the past.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @param  string  $content Marker content.
+	 *
+	 * @return bool
+	 */
+	protected function isPastMarker( string $content ): bool
+	{
+		$expiresAt = DateTimeImmutable::createFromFormat( DATE_ATOM, trim( $content ) );
+
+		return false !== $expiresAt && $expiresAt->getTimestamp() < Carbon::now()->getTimestamp();
 	}
 
 	/**

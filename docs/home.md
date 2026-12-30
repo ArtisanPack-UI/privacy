@@ -77,7 +77,7 @@ End-to-end walkthroughs for each major feature of the package.
 |---------|---------|
 | `privacy:install` | Publish config, migrations, views, breach templates; run migrations; seed categories |
 | `privacy:scan` | Scan the codebase for personal-data sources and update the personal-data map |
-| `privacy:purge-expired` | Soft-withdraw expired consents (scheduled daily at 03:00) |
+| `privacy:purge-expired` | Soft-withdraw expired consents and delete expired export files (scheduled daily at 03:00) |
 | `privacy:process-requests` | Auto-process pending verified access and export requests |
 | `privacy:report` | Generate consent / request / breach compliance reports (JSON or CSV) |
 

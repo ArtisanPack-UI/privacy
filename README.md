@@ -110,7 +110,7 @@ Privacy::dataRequests()->createExportRequest($user);
 |---|---|
 | `privacy:install` | Publish assets, migrate, seed default categories, print gate stub |
 | `privacy:scan` | Discover personal-data columns in your models |
-| `privacy:purge-expired` | Withdraw or prune expired consents |
+| `privacy:purge-expired` | Withdraw or prune expired consents, and delete expired export files |
 | `privacy:process-requests` | Auto-process pending access + export requests |
 | `privacy:report` | Generate consent / request / breach compliance reports |
 

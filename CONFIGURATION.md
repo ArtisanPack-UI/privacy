@@ -128,14 +128,14 @@ The subject model needs Laravel's `Notifiable` trait. The `database` channel nee
 | `export.disk` | `local` | Filesystem disk for generated export files |
 | `export.directory` | `privacy-exports` | Subdirectory on the disk |
 | `export.url_ttl` | `60` | Minutes that signed download URLs stay valid |
-| `export.file_retention_minutes` | `1440` | How long the file lives on disk (24h default) |
+| `export.file_retention_minutes` | `1440` | How long the file can be downloaded (24h default). `privacy:purge-expired` deletes it from disk on its next run after that |
 | `export.row_cap` | `100000` | Hard cap on rows in collection exports |
 
 ## Scheduling
 
 | Key | Default | Purpose |
 |---|---|---|
-| `scheduling.purge_expired.enabled` | `true` | Auto-register the daily purge job |
+| `scheduling.purge_expired.enabled` | `true` | Auto-register the daily `privacy:purge-expired` job (expired consents and export files) |
 | `scheduling.purge_expired.cron` | `0 3 * * *` | Override the cron expression |
 | `scheduling.purge_expired.prune` | `false` | Delete expired rows instead of withdrawing |
 | `scheduling.purge_expired.timezone` | `null` | Run in a specific timezone |
