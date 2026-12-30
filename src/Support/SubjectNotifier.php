@@ -71,7 +71,8 @@ class SubjectNotifier
 	/**
 	 * Returns true when a new request of this subject gets a verification
 	 * link: verification is required, is not done by hand, and the subject
-	 * can be reached.
+	 * can be reached. The `database` and `broadcast` channels don't count,
+	 * because the link is left out of what they store and send.
 	 *
 	 * @since 1.1.1
 	 *
@@ -88,6 +89,6 @@ class SubjectNotifier
 			&& Route::has( 'privacy.verification.show' )
 			&& $subject instanceof Model
 			&& method_exists( $subject, 'notify' )
-			&& [] !== ( new DataRequestVerificationRequired( $request ) )->via( $subject );
+			&& [] !== array_diff( ( new DataRequestVerificationRequired( $request ) )->via( $subject ), [ 'database', 'broadcast' ] );
 	}
 }

@@ -235,7 +235,7 @@ class DataDeletionService
 			return false;
 		}
 
-		$subject = $row->deletable;
+		$subject = $row->resolveSubject();
 
 		if ( ! $subject instanceof Model ) {
 			$row->update( [ 'processed_at' => Carbon::now() ] );

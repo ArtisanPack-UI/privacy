@@ -6,8 +6,10 @@ use ArtisanPackUI\Privacy\Models\ScheduledDeletion;
 use ArtisanPackUI\Privacy\PrivacyServiceProvider;
 use ArtisanPackUI\Privacy\Services\DataDeletionService;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\SoftDeletingSubject;
 use Tests\Support\TestSubject;
 
 const PROCESS_DELETIONS = 'privacy:process-deletions';
@@ -123,3 +125,42 @@ it( 'is not scheduled unless the application opts in', function (): void {
 
 	expect( scheduledCommands() )->toContain( PROCESS_DELETIONS . ' --force' );
 } );
+
+it( 'says when the list is not complete', function (): void {
+	( $this->plan )( -2 );
+	( $this->plan )( -1 );
+
+	$this->artisan( PROCESS_DELETIONS, [ '--dry-run' => true, '--limit' => 1 ] )
+		->expectsOutputToContain( 'This is 1 of the 2 deletions that are due.' )
+		->assertExitCode( 0 );
+} );
+
+it( 'reaches a newer deletion when an older one keeps failing', function (): void {
+	( $this->plan )( -2, 'shred' );
+	$this->travel( 1 )->minutes();
+	$other = TestSubject::create( [ 'email' => 'grace@example.test' ] );
+	$newer = app( DataDeletionService::class )->scheduleForDeletion( $other, -1, [ 'strategy' => 'delete' ] );
+	$this->travel( 1 )->minutes();
+
+	$this->artisan( PROCESS_DELETIONS, [ '--force' => true, '--limit' => 1 ] )->assertExitCode( 1 );
+	$this->artisan( PROCESS_DELETIONS, [ '--force' => true, '--limit' => 1 ] )->assertExitCode( 0 );
+
+	expect( $newer->fresh()->processed_at )->not->toBeNull();
+} );
+
+it( 'does not take a soft-deleted record for one that is gone', function ( string $strategy, int $exitCode ): void {
+	Relation::morphMap( [ 'soft_deleting_subject' => SoftDeletingSubject::class ] );
+	Schema::table( 'test_subjects', fn ( Blueprint $table ) => $table->softDeletes() );
+	$subject = SoftDeletingSubject::create( [ 'email' => 'ada@example.test' ] );
+	$row     = app( DataDeletionService::class )->scheduleForDeletion( $subject, -1, [ 'strategy' => $strategy ] );
+	$subject->delete();
+
+	$this->artisan( PROCESS_DELETIONS, [ '--force' => true ] )->assertExitCode( $exitCode );
+
+	$anonymized = 0 === $exitCode;
+	expect( 'ada@example.test' !== SoftDeletingSubject::withTrashed()->find( $subject->id )->email )->toBe( $anonymized );
+	expect( $row->fresh()->isPending() )->toBe( ! $anonymized );
+} )->with( [
+	'anonymize' => [ 'anonymize', 0 ],
+	'delete'    => [ 'delete', 1 ],
+] );

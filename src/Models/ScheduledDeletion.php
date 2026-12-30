@@ -56,6 +56,19 @@ class ScheduledDeletion extends Model
 		return $this->morphTo();
 	}
 
+	/**
+	 * Returns the record to delete, also when a global scope hides it from
+	 * {@see deletable()}. A soft-deleted record still holds its data.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @return Model|null Null when the record no longer exists.
+	 */
+	public function resolveSubject(): ?Model
+	{
+		return $this->deletable()->withoutGlobalScopes()->first();
+	}
+
 	public function scopePending( Builder $query ): Builder
 	{
 		return $query->whereNull( 'processed_at' )->whereNull( 'cancelled_at' );

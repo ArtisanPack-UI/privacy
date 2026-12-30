@@ -39,6 +39,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use RuntimeException;
 use SimpleXMLElement;
 
 /**
@@ -84,6 +85,8 @@ class DataExportService
 	 * @param  Model   $subject Data subject the export belongs to.
 	 * @param  string  $format  Export format.
 	 *
+	 * @throws RuntimeException When the file could not be stored.
+	 *
 	 * @return array{path: string, url: string, expires_at: string}
 	 */
 	public function exportToFile( Model $subject, string $format = self::FORMAT_JSON ): array
@@ -100,10 +103,14 @@ class DataExportService
 			$format,
 		);
 
-		Storage::disk( $disk )->put( $filename, $payload );
-
 		$expiresAt = Carbon::now()->addMinutes( $retention );
-		Storage::disk( $disk )->put( $filename . '.expires', $expiresAt->toIso8601String() );
+		$storage   = Storage::disk( $disk );
+
+		if ( ! $storage->put( $filename, $payload ) || ! $storage->put( $filename . '.expires', $expiresAt->toIso8601String() ) ) {
+			$this->deleteExport( $filename );
+
+			throw new RuntimeException( __( 'The export file could not be stored.' ) );
+		}
 
 		return [
 			'path'       => $filename,
@@ -187,6 +194,8 @@ class DataExportService
 	 *
 	 * @param  bool  $dryRun Count without deleting.
 	 *
+	 * @throws RuntimeException When a file could not be deleted. The others are.
+	 *
 	 * @return int Number of expired exports deleted (or found, on a dry run).
 	 */
 	public function purgeExpired( bool $dryRun = false ): int
@@ -198,8 +207,9 @@ class DataExportService
 			return 0;
 		}
 
-		$disk  = Storage::disk( $this->disk() );
-		$count = 0;
+		$disk   = Storage::disk( $this->disk() );
+		$count  = 0;
+		$failed = 0;
 
 		foreach ( $disk->files( $directory ) as $marker ) {
 			if ( ! str_ends_with( $marker, '.expires' ) || ! $this->isPastMarker( (string) $disk->get( $marker ) ) ) {
@@ -208,7 +218,13 @@ class DataExportService
 
 			if ( $dryRun || $this->deleteExport( substr( $marker, 0, -strlen( '.expires' ) ) ) ) {
 				++$count;
+			} else {
+				++$failed;
 			}
+		}
+
+		if ( $failed > 0 ) {
+			throw new RuntimeException( trans_choice( ':count file could not be deleted.|:count files could not be deleted.', $failed, [ 'count' => $failed ] ) );
 		}
 
 		return $count;

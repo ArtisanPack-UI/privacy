@@ -283,6 +283,9 @@ class PrivacyDashboard extends Component
 	 * Returns the URL the user should be sent to for a completed export, or
 	 * null when there is no file to download (any more).
 	 *
+	 * The browser can call this with any request, so a request of someone
+	 * else gives null.
+	 *
 	 * @since 1.0.0
 	 *
 	 * @param  DataRequest  $request Persisted request row.
@@ -291,6 +294,14 @@ class PrivacyDashboard extends Component
 	 */
 	public function downloadUrlFor( DataRequest $request ): ?string
 	{
+		$subject = $this->subject();
+
+		if ( ! $subject instanceof Model
+			|| $subject->getMorphClass() !== $request->requestable_type
+			|| (string) $subject->getKey() !== (string) $request->requestable_id ) {
+			return null;
+		}
+
 		return app( DataExportService::class )->downloadUrlFor( $request );
 	}
 

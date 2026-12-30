@@ -201,3 +201,13 @@ it( 'states whole days until the deadline in the confirmation of receipt', funct
 	expect( implode( ' ', ( new DataRequestReceived( $request ) )->toMail( $this->subject )->introLines ) )
 		->toContain( 'within 30 days' );
 } );
+
+it( 'does not claim a link was sent when only the database channel is used', function (): void {
+	Notification::fake();
+	config()->set( 'artisanpack.privacy.notifications.verification.channels', [ 'database' ] );
+	$this->actingAs( $this->subject );
+
+	$this->postJson( '/api/privacy/data-requests', [ 'type' => 'access' ] )
+		->assertCreated()
+		->assertJson( [ 'verification_sent' => false ] );
+} );

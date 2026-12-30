@@ -25,6 +25,7 @@ use ArtisanPackUI\Privacy\Services\DataDeletionService;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -71,8 +72,12 @@ class ProcessScheduledDeletions extends Command
 	{
 		$this->reportCancelled();
 
+		$total = $this->dueRows()->count();
+
+		// A row that fails is touched, so it goes to the back of the line and
+		// can't keep newer rows out of every run.
 		$rows = $this->dueRows()
-			->orderBy( 'scheduled_for' )
+			->orderBy( 'updated_at' )
 			->orderBy( 'id' )
 			->limit( max( 1, (int) $this->option( 'limit' ) ) )
 			->get();
@@ -92,6 +97,13 @@ class ProcessScheduledDeletions extends Command
 				$row->scheduled_for->toDateTimeString(),
 			] )->all(),
 		);
+
+		if ( $total > $rows->count() ) {
+			$this->warn( __( 'This is :shown of the :total deletions that are due. Use --limit=:total to include them all.', [
+				'shown' => $rows->count(),
+				'total' => $total,
+			] ) );
+		}
 
 		if ( $this->option( 'dry-run' ) ) {
 			$this->info( __( 'Dry run: nothing was changed.' ) );
@@ -114,6 +126,8 @@ class ProcessScheduledDeletions extends Command
 			} catch ( Throwable $e ) {
 				++$failed;
 
+				ScheduledDeletion::query()->whereKey( $row->getKey() )->touch();
+
 				Log::error( 'privacy:process-deletions failed', [
 					'scheduled_deletion_id' => $row->id,
 					'error'                 => $e->getMessage(),
@@ -128,33 +142,49 @@ class ProcessScheduledDeletions extends Command
 
 	/**
 	 * Processes one row. The row is locked and read again first, because it
-	 * may have been cancelled or processed since the list was made.
+	 * may have been cancelled or processed since the list was made. The other
+	 * open rows of the same record are locked too, because cancelling one of
+	 * those holds back this one.
 	 *
 	 * @since 1.1.1
 	 *
 	 * @param  ScheduledDeletion    $row       Row to process.
 	 * @param  DataDeletionService  $deletions Deletion service.
 	 *
-	 * @throws RuntimeException When the strategy changed nothing. The row stays pending.
+	 * @throws RuntimeException When the data would stay or nothing changed. The row stays pending.
 	 *
 	 * @return void
 	 */
 	protected function process( ScheduledDeletion $row, DataDeletionService $deletions ): void
 	{
 		$message = $row->getConnection()->transaction( function () use ( $row, $deletions ): string {
+			ScheduledDeletion::query()
+				->pending()
+				->where( 'deletable_type', $row->deletable_type )
+				->where( 'deletable_id', $row->deletable_id )
+				->orderBy( 'id' )
+				->lockForUpdate()
+				->get( [ 'id' ] );
+
 			$current = $this->dueRows()->whereKey( $row->getKey() )->lockForUpdate()->first();
 
 			if ( ! $current instanceof ScheduledDeletion ) {
 				return __( 'Deletion #:id was cancelled or processed in the meantime.', [ 'id' => $row->id ] );
 			}
 
-			$subjectExists = $current->deletable instanceof Model;
+			$subject = $current->resolveSubject();
+
+			if ( DataDeletionService::STRATEGY_DELETE === $current->strategy
+				&& $subject instanceof Model
+				&& in_array( SoftDeletes::class, class_uses_recursive( $subject ), true ) ) {
+				throw new RuntimeException( __( 'this record uses soft deletes, so its data would stay in the database. Anonymize it, or delete it for good yourself.' ) );
+			}
 
 			if ( $deletions->processScheduled( $current ) ) {
 				return __( 'Deletion #:id is done.', [ 'id' => $row->id ] );
 			}
 
-			if ( ! $subjectExists ) {
+			if ( ! $subject instanceof Model ) {
 				return __( 'Deletion #:id is closed: the record no longer exists.', [ 'id' => $row->id ] );
 			}
 

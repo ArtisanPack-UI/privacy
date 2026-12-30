@@ -68,3 +68,13 @@ it( 'still purges consents when the export disk is not available', function (): 
 
 	expect( $consent->fresh()->withdrawn_at )->not->toBeNull();
 } );
+
+it( 'fails when an expired export could not be deleted', function (): void {
+	$disk = Mockery::mock( Illuminate\Contracts\Filesystem\Filesystem::class );
+	$disk->shouldReceive( 'files' )->andReturn( [ 'privacy-exports/old.json.expires' ] );
+	$disk->shouldReceive( 'get' )->andReturn( now()->subHour()->toIso8601String() );
+	$disk->shouldReceive( 'delete' )->andReturnFalse();
+	Storage::shouldReceive( 'disk' )->andReturn( $disk );
+
+	$this->artisan( 'privacy:purge-expired' )->assertExitCode( 1 );
+} );

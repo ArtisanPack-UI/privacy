@@ -112,6 +112,7 @@ class ProcessDataRequests extends Command
 					}
 				} );
 			} )
+			->orderBy( 'updated_at' )
 			->orderBy( 'id' )
 			->limit( $limit )
 			->get();
@@ -140,6 +141,10 @@ class ProcessDataRequests extends Command
 			}
 
 			try {
+				// Goes to the back of the line, so requests that keep failing
+				// can't keep newer ones out of every run.
+				DataRequest::query()->whereKey( $request->getKey() )->touch();
+
 				$this->dispatchRequest( $request );
 				$processed++;
 			} catch ( Throwable $e ) {

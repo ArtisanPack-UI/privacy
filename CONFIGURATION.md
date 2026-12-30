@@ -75,7 +75,7 @@ These power the consent banner UI **and** seed `privacy_consent_categories` rows
 
 | Key | Default | Purpose |
 |---|---|---|
-| `notifications.queue` | `default` | Queue the notifications are sent on |
+| `notifications.queue` | `default` | Queue the notifications are sent on. A worker has to run it, or no email is sent |
 | `notifications.channels` | `[mail, database]` | Channels for notifications without their own list |
 | `notifications.{key}.channels` | see config | Channels per notification |
 | `notifications.{key}.enabled` | `true` | Set to `false` to switch one notification off |
@@ -139,7 +139,7 @@ The subject model needs Laravel's `Notifiable` trait. The `database` channel nee
 | `scheduling.purge_expired.cron` | `0 3 * * *` | Override the cron expression |
 | `scheduling.purge_expired.prune` | `false` | Delete expired rows instead of withdrawing |
 | `scheduling.purge_expired.timezone` | `null` | Run in a specific timezone |
-| `scheduling.process_deletions.enabled` | `false` | Run `privacy:process-deletions` automatically. Do a `--dry-run` first: it carries out every overdue deletion |
+| `scheduling.process_deletions.enabled` | `false` | Run `privacy:process-deletions` automatically. Check every overdue deletion with `--dry-run` first: all of them will be carried out |
 | `scheduling.process_deletions.cron` | `0 4 * * *` | Override the cron expression |
 | `scheduling.process_deletions.timezone` | `null` | Run in a specific timezone |
 
