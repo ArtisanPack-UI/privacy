@@ -139,6 +139,9 @@ The subject model needs Laravel's `Notifiable` trait. The `database` channel nee
 | `scheduling.purge_expired.cron` | `0 3 * * *` | Override the cron expression |
 | `scheduling.purge_expired.prune` | `false` | Delete expired rows instead of withdrawing |
 | `scheduling.purge_expired.timezone` | `null` | Run in a specific timezone |
+| `scheduling.process_deletions.enabled` | `false` | Run `privacy:process-deletions` automatically. Do a `--dry-run` first: it carries out every overdue deletion |
+| `scheduling.process_deletions.cron` | `0 4 * * *` | Override the cron expression |
+| `scheduling.process_deletions.timezone` | `null` | Run in a specific timezone |
 
 ## Environment variables
 

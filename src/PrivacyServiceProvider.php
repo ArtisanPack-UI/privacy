@@ -24,6 +24,7 @@ use ArtisanPackUI\Privacy\Console\Commands\PrivacyInstall;
 use ArtisanPackUI\Privacy\Console\Commands\PrivacyReport;
 use ArtisanPackUI\Privacy\Console\Commands\PrivacyScan;
 use ArtisanPackUI\Privacy\Console\Commands\ProcessDataRequests;
+use ArtisanPackUI\Privacy\Console\Commands\ProcessScheduledDeletions;
 use ArtisanPackUI\Privacy\Console\Commands\PurgeExpiredConsents;
 use ArtisanPackUI\Privacy\Events\ConsentGiven;
 use ArtisanPackUI\Privacy\Events\ConsentWithdrawn;
@@ -447,6 +448,7 @@ class PrivacyServiceProvider extends ServiceProvider
 			PrivacyScan::class,
 			PrivacyInstall::class,
 			ProcessDataRequests::class,
+			ProcessScheduledDeletions::class,
 			PrivacyReport::class,
 		] );
 	}
@@ -467,6 +469,8 @@ class PrivacyServiceProvider extends ServiceProvider
 		if ( ! $this->app->runningInConsole() ) {
 			return;
 		}
+
+		$this->registerScheduledDeletionTask();
 
 		$purgeConfig = (array) config( 'artisanpack.privacy.scheduling.purge_expired', [] );
 
@@ -489,6 +493,38 @@ class PrivacyServiceProvider extends ServiceProvider
 
 			if ( ! empty( $purgeConfig['timezone'] ) ) {
 				$event->timezone( (string) $purgeConfig['timezone'] );
+			}
+		} );
+	}
+
+	/**
+	 * Schedules `privacy:process-deletions` when the application opts in via
+	 * `artisanpack.privacy.scheduling.process_deletions.enabled`. Off by
+	 * default, because the command deletes or anonymizes people for good.
+	 *
+	 * @since 1.1.1
+	 *
+	 * @return void
+	 */
+	protected function registerScheduledDeletionTask(): void
+	{
+		$config = (array) config( 'artisanpack.privacy.scheduling.process_deletions', [] );
+
+		if ( true !== ( $config['enabled'] ?? false ) ) {
+			return;
+		}
+
+		$this->app->booted( function ( Application $app ) use ( $config ): void {
+			if ( ! $app->bound( Schedule::class ) ) {
+				return;
+			}
+
+			$event = $app->make( Schedule::class )
+				->command( 'privacy:process-deletions --force' )
+				->cron( (string) ( $config['cron'] ?? '0 4 * * *' ) );
+
+			if ( ! empty( $config['timezone'] ) ) {
+				$event->timezone( (string) $config['timezone'] );
 			}
 		} );
 	}

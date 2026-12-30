@@ -8,6 +8,15 @@
 
 - If your application sends these notifications itself to work around the missing emails, remove that code, or switch the package's version off with `'enabled' => false` under `notifications.verification`, `notifications.received`, `notifications.processing` or `notifications.rejected`.
 
+- **Scheduled deletions still do not run by themselves.** Nothing ever carried out the deletions planned with `DataDeletionService::scheduleForDeletion()`, so your `privacy_scheduled_deletions` table may hold overdue rows. Run `php artisan privacy:process-deletions --dry-run` to see them, and cancel any that should not happen before you run the command or switch its schedule on.
+
+### Added
+
+- `privacy:process-deletions` carries out scheduled deletions that are due. It asks for confirmation, or needs `--force` when nobody can answer. Options: `--dry-run`, `--force`, `--limit=N`. A planned deletion is skipped and reported when a deletion of the same record was cancelled later.
+- `scheduling.process_deletions.enabled` (default `false`) runs that command daily.
+- `privacy:process-requests --include-stuck` processes requests that earlier versions left waiting.
+- `notifications.<key>.enabled` (default `true`) switches off a single notification.
+
 ### Security
 
 - Privacy policy version pages (`/privacy/policy/{version}`) now serve published versions only. Drafts and versions dated in the future return the same 404 as a version that does not exist. The version history and the locale list follow the same rule. Older published versions stay readable. A policy that is active but has no publication date is still shown at `/privacy/policy`, but it has no version page until `published_at` is set.

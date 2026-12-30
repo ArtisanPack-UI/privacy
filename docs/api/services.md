@@ -38,7 +38,8 @@ All services are singletons resolved from the container and exposed via the `Pri
 |---|---|
 | `delete(Model $subject): bool` | Hard-delete + anonymize related rows |
 | `anonymize(Model $subject): bool` | Run through `AnonymizationService` only |
-| `schedule(Model $subject, Carbon $when): ScheduledDeletion` | Schedule future deletion |
+| `scheduleForDeletion(Model $subject, ?int $gracePeriodDays = null): ScheduledDeletion` | Plan a deletion, carried out by `privacy:process-deletions` |
+| `cancelScheduledDeletion(Model $subject, ?string $reason = null): bool` | Cancel the latest planned deletion |
 
 ## AnonymizationService — `Privacy::anonymization()`
 

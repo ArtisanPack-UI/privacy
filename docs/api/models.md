@@ -66,4 +66,4 @@ Stored in `privacy_breach_notifications`. One row per reported breach with sever
 
 ## ScheduledDeletion
 
-Stored in `privacy_scheduled_deletions`. Used by `DataDeletionService::schedule()` for future-dated deletions.
+Stored in `privacy_scheduled_deletions`. Used by `DataDeletionService::scheduleForDeletion()` for future-dated deletions. Rows are carried out by `privacy:process-deletions`, which you run or schedule yourself.

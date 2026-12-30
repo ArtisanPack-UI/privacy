@@ -16,7 +16,7 @@ The Privacy package helps Laravel applications comply with modern data protectio
 - **Admin Dashboard**: Consent manager, request manager, compliance reports, breach manager, policy manager
 - **Breach Notification**: GDPR Article 33/34 authority + user notification templates with a 72-hour window
 - **Policy Management + Re-Consent**: Version policies and re-prompt visitors when terms change
-- **Artisan Tooling**: `privacy:install`, `privacy:scan`, `privacy:purge-expired`, `privacy:process-requests`, `privacy:report`
+- **Artisan Tooling**: `privacy:install`, `privacy:scan`, `privacy:purge-expired`, `privacy:process-requests`, `privacy:process-deletions`, `privacy:report`
 - **Event-Driven**: Every consent change, request, and breach emits an event you can listen for
 - **JSON API**: Stateless endpoints behind the same logic as the Livewire components
 - **JavaScript API**: `window.PrivacyConsent` global plus React/Vue subpath exports
@@ -79,6 +79,7 @@ End-to-end walkthroughs for each major feature of the package.
 | `privacy:scan` | Scan the codebase for personal-data sources and update the personal-data map |
 | `privacy:purge-expired` | Soft-withdraw expired consents and delete expired export files (scheduled daily at 03:00) |
 | `privacy:process-requests` | Auto-process pending verified access and export requests |
+| `privacy:process-deletions` | Carry out scheduled deletions that are due. Never runs by itself unless you opt in |
 | `privacy:report` | Generate consent / request / breach compliance reports (JSON or CSV) |
 
 ---

@@ -62,6 +62,17 @@ $request = Privacy::dataRequests()->createRectificationRequest($user);
 
 `Privacy::deletion()` proxies the `DataDeletionService`. By default it anonymizes via `AnonymizationService` (preserves referential integrity) rather than hard-deleting. Override on a per-model basis with a `deletePersonalData()` method on the model.
 
+### Scheduled deletions
+
+`Privacy::deletion()->scheduleForDeletion($user)` plans a deletion after the grace period (`deletion.grace_period_days`). Nothing is deleted until you run:
+
+```bash
+php artisan privacy:process-deletions --dry-run   # list what is due
+php artisan privacy:process-deletions             # asks for confirmation
+```
+
+This can't be undone, so the package does not schedule the command. To run it daily, first check the `--dry-run` output, because every overdue deletion is carried out on the first run. Then set `scheduling.process_deletions.enabled` to `true`. To run it from your own scheduler, add `--force`.
+
 ## Audit log
 
 Every state change writes a row to `privacy_data_request_logs` (`pending → processing → completed`, plus `auto_processed` for the scheduler). The admin's `DataRequestManager` surfaces this log inline.
