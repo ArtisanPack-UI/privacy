@@ -5,10 +5,12 @@ The package supports four rights out of the box: **access**, **export**, **delet
 ## End-user flow
 
 1. User submits a request via the `<DataRequestForm />` / `<livewire:privacy-data-request-form />` component
-2. The package emails a verification link (when `require_verification = true`)
-3. User confirms the link → the request moves to `processing`. Access and export requests are queued for `privacy:process-requests`
+2. The package emails a verification link (when `require_verification = true` and `verification_method` is not `manual`)
+3. User confirms the link → the request moves to `processing` and the user is told it was received. Access and export requests are queued for `privacy:process-requests`
 4. `privacy:process-requests` fulfils the queued requests. Deletion and rectification requests wait for an admin
 5. On completion, `DataRequestCompleted` is sent with a download URL when applicable. The export is also offered on the user's privacy dashboard until the file expires (`export.file_retention_minutes`)
+
+The user model needs Laravel's `Notifiable` trait to get these emails. See [Notifications](../../CONFIGURATION.md#notifications) for the channels and for switching one off.
 
 ## Auto-processing
 

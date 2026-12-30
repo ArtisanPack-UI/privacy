@@ -24,6 +24,9 @@ use ArtisanPackUI\Privacy\Events\DataDeletionRequested;
 use ArtisanPackUI\Privacy\Events\DataExportRequested;
 use ArtisanPackUI\Privacy\Events\DataRectificationRequested;
 use ArtisanPackUI\Privacy\Models\DataRequest;
+use ArtisanPackUI\Privacy\Notifications\DataRequestReceived;
+use ArtisanPackUI\Privacy\Notifications\DataRequestVerificationRequired;
+use ArtisanPackUI\Privacy\Support\SubjectNotifier;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
@@ -142,7 +145,8 @@ class DataRequestService
 	}
 
 	/**
-	 * Persists a request row and computes its regulatory deadline.
+	 * Persists a request row, computes its regulatory deadline, and sends the
+	 * subject the verification link or a confirmation of receipt.
 	 *
 	 * @since 1.0.0
 	 *
@@ -178,6 +182,17 @@ class DataRequestService
 			'verification_token'      => $plaintext,
 			'verification_token_hash' => hash( 'sha256', $plaintext ),
 		] )->save();
+
+		$notifier = app( SubjectNotifier::class );
+
+		// When a verification link goes out, the confirmation of receipt
+		// follows once the subject has used it.
+		$notifier->send(
+			$request,
+			$notifier->sendsVerificationFor( $request )
+				? new DataRequestVerificationRequired( $request )
+				: new DataRequestReceived( $request ),
+		);
 
 		return $request;
 	}

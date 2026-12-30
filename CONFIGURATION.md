@@ -60,7 +60,7 @@ These power the consent banner UI **and** seed `privacy_consent_categories` rows
 |---|---|---|
 | `data_requests.enabled` | `true` | Master switch for the request workflow |
 | `data_requests.require_verification` | `true` | Force email-token verification before any processing |
-| `data_requests.verification_method` | `email` | `email` or `manual` |
+| `data_requests.verification_method` | `email` | `email` sends a verification link; `manual` leaves verification to an admin |
 | `data_requests.allowed_types` | `[access, export, deletion, rectification]` | Removing a type disables it in the API + UI |
 | `data_requests.auto_process.access` | `true` | Let `privacy:process-requests` fulfil verified access requests |
 | `data_requests.auto_process.export` | `true` | Let `privacy:process-requests` generate the export file for verified requests |
@@ -70,6 +70,29 @@ These power the consent banner UI **and** seed `privacy_consent_categories` rows
 | `data_requests.notify_admin` | `true` | Email the configured admin on new requests |
 | `data_requests.admin_email` | `env('PRIVACY_ADMIN_EMAIL')` | Where admin notifications go |
 | `data_requests.api_rate_limit` | `60,1` | `hits,minutes` per user |
+
+## Notifications
+
+| Key | Default | Purpose |
+|---|---|---|
+| `notifications.queue` | `default` | Queue the notifications are sent on |
+| `notifications.channels` | `[mail, database]` | Channels for notifications without their own list |
+| `notifications.{key}.channels` | see config | Channels per notification |
+| `notifications.{key}.enabled` | `true` | Set to `false` to switch one notification off |
+
+`{key}` is one of:
+
+| `{key}` | Sent to the subject when |
+|---|---|
+| `verification` | A request is filed and needs email verification |
+| `received` | A request is verified, or filed without a verification link |
+| `processing` | A request moves to `processing` |
+| `completed` | A request is fulfilled by `privacy:process-requests` |
+| `rejected` | An admin rejects a request. The admin's note is not included |
+
+`admin` goes to `data_requests.admin_email` for each new request.
+
+The subject model needs Laravel's `Notifiable` trait. The `database` channel needs the `notifications` table (`php artisan make:notifications-table`).
 
 ## Admin dashboard
 

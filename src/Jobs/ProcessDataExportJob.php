@@ -22,7 +22,9 @@ namespace ArtisanPackUI\Privacy\Jobs;
 use ArtisanPackUI\Privacy\Models\DataRequest;
 use ArtisanPackUI\Privacy\Models\DataRequestLog;
 use ArtisanPackUI\Privacy\Notifications\DataRequestCompleted;
+use ArtisanPackUI\Privacy\Notifications\DataRequestProcessing;
 use ArtisanPackUI\Privacy\Services\DataExportService;
+use ArtisanPackUI\Privacy\Support\SubjectNotifier;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Notifications\Dispatcher as NotificationDispatcher;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -199,6 +201,8 @@ class ProcessDataExportJob implements ShouldQueue
 
 				// Lets the next run of the command retry when this one fails.
 				$request->queueForAutoProcessing();
+
+				app( SubjectNotifier::class )->send( $request, new DataRequestProcessing( $request ) );
 			}
 
 			return $request;

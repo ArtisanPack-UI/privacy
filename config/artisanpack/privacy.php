@@ -186,7 +186,8 @@ return [
 	|
 	| Channels and queue used by the package's data-request notifications.
 	| Each notification key (received/verification/processing/completed/
-	| rejected/admin) may override the channel list independently.
+	| rejected/admin) may override the channel list independently, and may be
+	| switched off with an optional `'enabled' => false`.
 	|
 	*/
 	'notifications' => [

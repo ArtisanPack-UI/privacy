@@ -18,6 +18,8 @@ namespace ArtisanPackUI\Privacy\Listeners;
 use ArtisanPackUI\Privacy\Events\DataAccessRequested;
 use ArtisanPackUI\Privacy\Models\DataRequest;
 use ArtisanPackUI\Privacy\Models\DataRequestLog;
+use ArtisanPackUI\Privacy\Notifications\DataRequestProcessing;
+use ArtisanPackUI\Privacy\Support\SubjectNotifier;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -64,6 +66,8 @@ class ProcessDataAccessRequest
 		] );
 
 		$request->queueForAutoProcessing();
+
+		app( SubjectNotifier::class )->send( $request, new DataRequestProcessing( $request ) );
 
 		Log::info( 'privacy.data_request.access.processing', [
 			'request_id' => $request->getKey(),

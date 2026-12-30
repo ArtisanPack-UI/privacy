@@ -22,7 +22,9 @@ namespace ArtisanPackUI\Privacy\Livewire\Admin;
 
 use ArtisanPackUI\Privacy\Models\DataRequest;
 use ArtisanPackUI\Privacy\Models\DataRequestLog;
+use ArtisanPackUI\Privacy\Notifications\DataRequestRejected;
 use ArtisanPackUI\Privacy\Services\VerificationService;
+use ArtisanPackUI\Privacy\Support\SubjectNotifier;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -309,6 +311,9 @@ class DataRequestManager extends Component
 			] )->save();
 
 			$this->logAction( $request, 'rejected', $note );
+
+			// The note is left out: it is stored with the internal admin notes.
+			app( SubjectNotifier::class )->send( $request, new DataRequestRejected( $request ) );
 
 			return $request;
 		} );

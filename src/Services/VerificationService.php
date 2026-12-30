@@ -22,6 +22,9 @@ namespace ArtisanPackUI\Privacy\Services;
 
 use ArtisanPackUI\Privacy\Models\DataRequest;
 use ArtisanPackUI\Privacy\Models\DataRequestLog;
+use ArtisanPackUI\Privacy\Notifications\DataRequestProcessing;
+use ArtisanPackUI\Privacy\Notifications\DataRequestReceived;
+use ArtisanPackUI\Privacy\Support\SubjectNotifier;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\URL;
@@ -132,6 +135,16 @@ class VerificationService
 			] );
 
 			$request->queueForAutoProcessing();
+
+			$notifier = app( SubjectNotifier::class );
+
+			// Without a verification link, receipt was confirmed when the
+			// request was filed.
+			if ( $notifier->sendsVerificationFor( $request ) ) {
+				$notifier->send( $request, new DataRequestReceived( $request ) );
+			}
+
+			$notifier->send( $request, new DataRequestProcessing( $request ) );
 
 			return true;
 		} );

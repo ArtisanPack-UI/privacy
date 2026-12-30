@@ -4,15 +4,24 @@
 
 ## [1.1.1] - Unreleased
 
+### Upgrading
+
+- If your application sends these notifications itself to work around the missing emails, remove that code, or switch the package's version off with `'enabled' => false` under `notifications.verification`, `notifications.received`, `notifications.processing` or `notifications.rejected`.
+
 ### Security
 
 - Privacy policy version pages (`/privacy/policy/{version}`) now serve published versions only. Drafts and versions dated in the future return the same 404 as a version that does not exist. The version history and the locale list follow the same rule. Older published versions stay readable. A policy that is active but has no publication date is still shown at `/privacy/policy`, but it has no version page until `published_at` is set.
+- The verification link is no longer part of the array form of `DataRequestVerificationRequired`, so it can't end up in the `notifications` table when the `database` channel is used for it.
 - The admin data-request endpoint no longer includes a stored export download link in `data`. The link is meant for the data subject only.
 
 ### Fixed
 
 - `privacy:process-requests` now processes access and export requests that were verified through the email link or by an admin, and requests that were filed while verification is switched off. They were moved to `processing`, which the command did not look at, so they were never fulfilled. Requests that an admin approved, completed or rejected are left alone, and one request is never completed twice. Deletion and rectification requests are never processed automatically.
 - Finished exports are now offered on the privacy dashboard (Livewire, React and Vue) and in `GET /api/privacy/data-requests`. The link is signed again on each visit for as long as the file is kept, and disappears once the file has expired.
+- The verification email is now sent when a request is filed and `data_requests.require_verification` is on. Nothing sent it before, so requests could only be verified by an admin. It is not sent when `data_requests.verification_method` is `manual`. Requests filed before the upgrade get no email.
+- The `received`, `processing` and `rejected` notifications, which nothing sent before either, now go out on the channels set in `notifications.*`. The note of an admin who rejects a request is not sent to the user.
+- `verification_sent` in `POST /api/privacy/data-requests` is false when no verification link is sent.
+- The "received" email no longer states a negative, fractional number of days.
 - A failing completion email no longer fails the export job.
 
 ## [1.1.0] - 2026-07-21

@@ -24,6 +24,7 @@ use ArtisanPackUI\Privacy\Models\DataRequest;
 use ArtisanPackUI\Privacy\Regulations\RegulationRegistry;
 use ArtisanPackUI\Privacy\Services\DataExportService;
 use ArtisanPackUI\Privacy\Services\DataRequestService;
+use ArtisanPackUI\Privacy\Support\SubjectNotifier;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -75,7 +76,7 @@ class DataRequestApiController extends Controller
 			'id'                => $result->id,
 			'type'              => $result->type,
 			'status'            => $result->status,
-			'verification_sent' => (bool) config( 'artisanpack.privacy.data_requests.require_verification', true ),
+			'verification_sent' => app( SubjectNotifier::class )->sendsVerificationFor( $result ),
 		], 201 );
 	}
 

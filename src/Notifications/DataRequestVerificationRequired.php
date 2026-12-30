@@ -16,6 +16,12 @@ namespace ArtisanPackUI\Privacy\Notifications;
 use ArtisanPackUI\Privacy\Services\VerificationService;
 use Illuminate\Notifications\Messages\MailMessage;
 
+/**
+ * The verification link is only part of the mail. It is left out of the array
+ * form on purpose, because that is what the `database` channel stores.
+ *
+ * @since 1.0.0
+ */
 class DataRequestVerificationRequired extends DataRequestNotification
 {
 	public function toMail( object $notifiable ): MailMessage
@@ -32,13 +38,6 @@ class DataRequestVerificationRequired extends DataRequestNotification
 			->line( __( 'This link expires in :minutes minutes.', [
 				'minutes' => (int) config( 'artisanpack.privacy.verification.token_ttl_minutes', 60 ),
 			] ) );
-	}
-
-	public function toArray( object $notifiable ): array
-	{
-		return array_merge( parent::toArray( $notifiable ), [
-			'verification_url' => app( VerificationService::class )->verificationUrl( $this->request ),
-		] );
 	}
 
 	protected function notificationKey(): string
